@@ -1,6 +1,6 @@
 # sf-pex-tools: audits
 
-Backfilled on 2026-12-04 from ToolReviews\NOTES.md and the tool's notes; each review ran on the date in its heading.
+Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
 ## Full-source review of 0.1.0 (2026-12-03)
 
