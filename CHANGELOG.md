@@ -20,7 +20,7 @@ This release fixes six problems found when the 0.1.0 tools were checked against 
 ### Fixes
 
 - `extract` exits with code 2 when any file or folder could not be written. Before, it exited 0 and the failure was easy to miss. Files skipped because they were already there still do not count as failures.
-- A name or text in an archive that contains bytes that are not valid UTF-8 is now kept as it is, so two names that differ only in those bytes stay different names. Before, both turned into the same replacement characters and one could hide the other.
+- A name or text in an archive that contains bytes that are not valid UTF-8 is now kept as it is, so two names that differ only in those bytes stay different names. Before, both turned into the same replacement characters and one could hide the other. `compare --json` shows each such byte as the text `\xNN`, so any JSON reader accepts the output.
 - `extract` now treats names that differ only in the case of a letter outside A to Z, such as an accented capital and its small form, as one file, the way Windows does. It skips both instead of letting the second overwrite the first. `list`, `diff` and `pex_compare.py` still ignore only the case of A to Z, as the game does.
 - More Windows device names are refused as file names: `CONIN$`, `CONOUT$`, `COM` and `LPT` with a superscript digit, and a device name with a space before the dot (`nul .txt`).
 - The `where` command's README entry no longer lists `--data`, which `where` accepts but ignores. Its help text says so.

@@ -130,6 +130,18 @@ class PexCompare(Temp):
         code, out, _ = run(pc.main, "dump", self.write("odd.pex", one))  # printing such a name must not crash
         self.assertEqual(code, 0, out)
 
+    def test_json_shows_invalid_utf8_bytes_as_text_any_json_reader_accepts(self):
+        data = read(fixture_pex("a1", "Alpha"))
+        for side, byte in (("one", b"\xff"), ("two", b"\xfe")):
+            self.write(os.path.join(side, "Alpha.pex"), data.replace(b"\x06\x00Reward", b"\x06\x00Rew" + byte + b"rd", 1))
+        code, out, _ = run(pc.main, "compare", os.path.join(self.tmp, "one"), os.path.join(self.tmp, "two"), "--json")
+        self.assertEqual(code, 1, out)
+        doc = json.loads(out)
+        json.dumps(doc, ensure_ascii=False).encode("utf-8")  # strict readers (serde_json, System.Text.Json) refuse a lone surrogate
+        diff = "\n".join(doc["scripts"][0]["diff"])
+        self.assertIn("Rew\\xffrd", diff)
+        self.assertIn("Rew\\xferd", diff)
+
     def test_two_files_matching_one_name_are_reported_not_compared(self):
         d = os.path.join(self.tmp, "dup")
         os.makedirs(os.path.join(d, "Scripts", "SfPexToolsTest"))

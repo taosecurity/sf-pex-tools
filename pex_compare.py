@@ -367,6 +367,20 @@ def _read_file(path):
         return f.read()
 
 
+def _json_text(v):
+    """Bytes that aren't valid UTF-8 are kept as lone surrogates (surrogateescape), and JSON readers outside Python
+    refuse those, so the JSON shows each such byte as the text \\xNN (any other lone surrogate as \\uNNNN)."""
+    if isinstance(v, dict):
+        return {_json_text(k): _json_text(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_json_text(x) for x in v]
+    if isinstance(v, str):
+        return "".join(c if not "\ud800" <= c <= "\udfff"
+                       else f"\\x{ord(c) - 0xDC00:02x}" if "\udc80" <= c <= "\udcff" else f"\\u{ord(c):04x}"
+                       for c in v)
+    return v
+
+
 def compare(a_path, b_path, ignore_debug, as_json):
     a = Source(a_path)
     try:
@@ -426,9 +440,9 @@ def compare(a_path, b_path, ignore_debug, as_json):
         counts = {}
         for r in results:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
-        print(json.dumps({"tool": "sf-pex-tools pex_compare", "version": VERSION, "first": a_path,
-                          "second": b_path, "ignore_debug": ignore_debug, "exit_code": status,
-                          "counts": counts, "scripts": results}, indent=2))
+        print(json.dumps(_json_text({"tool": "sf-pex-tools pex_compare", "version": VERSION, "first": a_path,
+                                     "second": b_path, "ignore_debug": ignore_debug, "exit_code": status,
+                                     "counts": counts, "scripts": results}), indent=2))
     else:
         labels = {"same": "same", "different": "DIFFERENT", "only-in-first": "ONLY IN first",
                   "only-in-second": "ONLY IN second", "unreadable": "UNREADABLE", "duplicate": "DUPLICATE"}
