@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+### Changes
+
+- The tools now need Python 3.11 or newer (0.1.0 accepted 3.9). The tests run on 3.11 and 3.13.
+
 ## 0.1.0 (2026-11-18)
 
 ### What's new

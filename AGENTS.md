@@ -18,7 +18,7 @@ Champollion) or to pack archives (use the Creation Kit's Archive2).
 
 ## 2. Prerequisites
 
-- Python 3.9 or newer (tested on 3.9, 3.10 and 3.13). Standard library only.
+- Python 3.11 or newer (tested on 3.11 and 3.13). Standard library only.
 - Optional: `lz4==4.4.5`, only for LZ4-compressed archives (the game's texture archives). The tools say when an
   archive needs it.
 - Windows or Linux.

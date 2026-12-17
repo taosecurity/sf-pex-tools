@@ -60,7 +60,7 @@ because the added comment moved the lines down. Add `--ignore-debug`, and Beta s
 
 What the tools promise:
 
-- They need Python 3.9 or newer and nothing else. (LZ4-compressed archives also need the `lz4` package; see
+- They need Python 3.11 or newer and nothing else. (LZ4-compressed archives also need the `lz4` package; see
   [Install](#install).)
 - They work on Windows and Linux.
 - They only read your files. `extract` writes into the folder you name, and nothing else is written anywhere.
@@ -71,7 +71,7 @@ This tool was built with [Claude Code](https://claude.com/claude-code).
 
 1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the
    installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type
-   `python --version`. It should print a version number. (The tools themselves need only Python 3.9 or newer.)
+   `python --version`. It should print a version number. (The tools themselves need only Python 3.11 or newer.)
 2. Download `sf-pex-tools-0.1.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
    If you want to check the download, run `certutil -hashfile sf-pex-tools-0.1.0.zip SHA256` (on Linux,
    `sha256sum -c sf-pex-tools-0.1.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
