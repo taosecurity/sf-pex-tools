@@ -276,6 +276,23 @@ _BLOCK = {70: 8, 71: 8, 72: 8, 79: 8, 80: 8, 81: 8, 73: 16, 74: 16, 75: 16, 76: 
           82: 16, 83: 16, 84: 16, 94: 16, 95: 16, 96: 16, 97: 16, 98: 16, 99: 16}
 
 
+def _bits_per_pixel(fmt):
+    """Bits per pixel of an uncompressed DXGI format (32 when the format isn't one we know)."""
+    if 1 <= fmt <= 4:
+        return 128
+    if 5 <= fmt <= 8:
+        return 96
+    if 9 <= fmt <= 22:
+        return 64
+    if fmt in (48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 85, 86, 115):
+        return 16
+    if 60 <= fmt <= 65:
+        return 8
+    if fmt == 66:
+        return 1
+    return 32
+
+
 def dds_header(e):
     """128-byte DDS header + 20-byte DX10 extension for a texture record."""
     w, h, fmt = e["w"], e["h"], e["fmt"]
@@ -284,8 +301,8 @@ def dds_header(e):
         flags |= 0x80000                                  # linear size
         pitch = max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * _BLOCK[fmt]
     else:
-        flags |= 0x8                                      # pitch (assumes 32 bits per pixel)
-        pitch = w * 4
+        flags |= 0x8                                      # pitch: bytes in one row, from the format's bits
+        pitch = (w * _bits_per_pixel(fmt) + 7) // 8
     caps = 0x1000 | 0x8 | 0x400000                        # texture, complex, mipmap
     caps2 = 0xFE00 if e["cube"] else 0                    # cubemap with all six faces
     return (struct.pack("<4sIIIIIII44x", b"DDS ", 124, flags, h, w, pitch, 0, e["mips"])

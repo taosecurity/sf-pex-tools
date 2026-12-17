@@ -13,6 +13,7 @@ import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -325,6 +326,17 @@ class Ba2Extract(Temp):
         self.assertEqual(len(data), 148 + 8)
         self.assertEqual(data[:4], b"DDS ")
         self.assertEqual(data[84:88], b"DX10")
+
+    def test_dds_pitch_follows_the_format_bits(self):
+        """An uncompressed texture's DDS pitch is its row size from the format's bits per pixel, not always w*4.
+        (v0.1.0 wrote w*4 for every format, so an 8-bit or 64-bit texture got a wrong pitch.)"""
+        for fmt, bits in ((61, 8), (49, 16), (11, 64), (28, 32)):
+            path = self.write("p%d.ba2" % fmt, writer.dx10("Textures/p.dds", 8, 2, fmt, [b"\x00" * 64]))
+            out_dir = os.path.join(self.tmp, "pitch%d" % fmt)
+            code, out, _ = run(bx.main, "extract", path, out_dir)
+            self.assertEqual(code, 0, out)
+            data = read(os.path.join(out_dir, "Textures", "p.dds"))
+            self.assertEqual(struct.unpack_from("<I", data, 20)[0], 8 * bits // 8, "format %d" % fmt)
 
     def test_unsafe_names_are_skipped(self):
         bad = ["../evil.txt", "a/../../evil2.txt", "C:/evil3.txt", "sub/con.txt", "x.txt:stream", "trail. "]
