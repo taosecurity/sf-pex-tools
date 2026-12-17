@@ -217,7 +217,7 @@ class Archive:
         for e in self.entries:
             (self.duplicates if e["key"] in seen else seen).add(e["key"])
         if self.duplicates:
-            log(f"{self.path}: {len(self.duplicates)} name(s) stored more than once (spelled differently: A-Z case, empty or . parts)")
+            log(f"{self.path}: {len(self.duplicates)} name(s) stored more than once (spelled differently: letter case, empty or . parts)")
         for e in self.entries:
             for off, packed, size in e["chunks"]:
                 if off + (packed or size) > self.length:
@@ -295,7 +295,14 @@ def dds_header(e):
 
 
 # ---------------------------------------------------------------- extracting safely
-_ASCII_UPPER = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+def _fold_char(c):
+    """One letter in upper case, as a Windows file system does: a single-letter upper-case form only, and never
+    a non-ASCII letter turning into an ASCII one (ı and ſ stay themselves)."""
+    u = c.upper()
+    return u if len(u) == 1 and (c.isascii() or not u.isascii()) else c
+
+
+_FOLD = {}  # character -> folded character, filled as names are met
 
 
 def name_parts(name):
@@ -304,10 +311,10 @@ def name_parts(name):
 
 
 def name_key(name):
-    """The same stored file however it is spelled: its parts, with A-Z case ignored. Only ASCII letters are
-    folded, as the game's own name lookup does; folding all of Unicode (str.upper or casefold) would join
-    names that are different files, such as "strasse" and "straße"."""
-    return "/".join(name_parts(name)).translate(_ASCII_UPPER)
+    """The same stored file however it is spelled: its parts, with letter case ignored the way Windows ignores
+    it (each letter to its single upper-case letter, so "É" and "é" are one name). Full case folding
+    (casefold) is not used: it would join names that are different files, such as "strasse" and "straße"."""
+    return "".join(_FOLD.setdefault(c, _fold_char(c)) for c in "/".join(name_parts(name)))
 
 
 _RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
@@ -506,7 +513,7 @@ def _by_name(archive, needle):
         if needle not in e["name"].lower():
             continue
         if k in archive.duplicates:
-            raise BA2Error(f"{archive.path}: two stored files have the name {e['name']!r} (spelled differently: A-Z case, empty or . parts); "
+            raise BA2Error(f"{archive.path}: two stored files have the name {e['name']!r} (spelled differently: letter case, empty or . parts); "
                            f"the game loads only one of them")
         out[k] = e
     return out

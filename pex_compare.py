@@ -305,7 +305,7 @@ def _script_parts(rel):
 
 
 def _key(rel):
-    """Match key: the script's parts with A-Z case ignored (ba2_extract.name_key)."""
+    """Match key: the script's parts with letter case ignored (ba2_extract.name_key)."""
     return ba2_extract.name_key("/".join(_script_parts(rel)))
 
 

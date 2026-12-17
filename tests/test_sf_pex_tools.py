@@ -439,6 +439,15 @@ class Ba2Extract(Temp):
         self.assertEqual(pc._shown("./Scripts//MyMod/X.pex"), "MyMod/X.pex")
         self.assertEqual(pc._key("Scripts//MyMod/X.pex"), pc._key("mymod/x.PEX"))
 
+    def test_names_differing_in_the_case_of_an_accented_letter_are_one_name(self):
+        self.assertEqual(bx.name_key("a/É.txt"), bx.name_key("a/é.txt"))
+        path = self.write("acc.ba2", writer.gnrl([("a/É.txt", b"UPPER"), ("a/é.txt", b"lower")]))
+        out_dir = os.path.join(self.tmp, "o")
+        code, out, _ = run(bx.main, "extract", path, out_dir)
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 file(s) extracted, 2 skipped", out)
+        self.assertEqual(os.listdir(out_dir) if os.path.isdir(out_dir) else [], [])
+
     def test_extract_skips_a_clash_between_file_and_folder(self):
         path = self.write("clash.ba2", writer.gnrl([("a", b"file"), ("a/b.txt", b"inside"), ("c.txt", b"ok")]))
         code, out, _ = run(bx.main, "extract", path, os.path.join(self.tmp, "o"))
