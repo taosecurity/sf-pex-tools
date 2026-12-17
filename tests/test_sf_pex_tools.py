@@ -454,18 +454,26 @@ class Ba2Extract(Temp):
     def test_name_key(self):
         self.assertEqual(bx.name_key("./Textures//a.DDS"), bx.name_key("textures/A.dds"))
         self.assertNotEqual(bx.name_key("textures/straße.dds"), bx.name_key("textures/strasse.dds"))
-        self.assertNotEqual(bx.name_key("a/ı.txt"), bx.name_key("a/i.txt"))  # dotless i stays itself
+        self.assertNotEqual(bx.disk_key("a/ı.txt"), bx.disk_key("a/i.txt"))  # dotless i stays itself
+        self.assertNotEqual(bx.disk_key("textures/straße.dds"), bx.disk_key("textures/strasse.dds"))
+        self.assertEqual(bx.disk_key("./Textures//a.DDS"), bx.disk_key("textures/A.dds"))
         self.assertEqual(pc._shown("./Scripts//MyMod/X.pex"), "MyMod/X.pex")
         self.assertEqual(pc._key("Scripts//MyMod/X.pex"), pc._key("mymod/x.PEX"))
 
-    def test_names_differing_in_the_case_of_an_accented_letter_are_one_name(self):
-        self.assertEqual(bx.name_key("a/É.txt"), bx.name_key("a/é.txt"))
+    def test_names_differing_in_the_case_of_an_accented_letter_are_one_file_only_for_extract(self):
+        self.assertEqual(bx.disk_key("a/É.txt"), bx.disk_key("a/é.txt"))
+        self.assertNotEqual(bx.name_key("a/É.txt"), bx.name_key("a/é.txt"))  # the game folds only A-Z
         path = self.write("acc.ba2", writer.gnrl([("a/É.txt", b"UPPER"), ("a/é.txt", b"lower")]))
         out_dir = os.path.join(self.tmp, "o")
         code, out, _ = run(bx.main, "extract", path, out_dir)
         self.assertEqual(code, 0, out)
         self.assertIn("0 file(s) extracted, 2 skipped", out)
         self.assertEqual(os.listdir(out_dir) if os.path.isdir(out_dir) else [], [])
+        code, out, _ = run(bx.main, "list", path)  # two files for the game: not marked
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("stored more than once", out)
+        code, out, err = run(bx.main, "diff", path, path)  # and diff compares them instead of stopping
+        self.assertEqual(code, 0, out + err)
 
     def test_extract_skips_a_clash_between_file_and_folder(self):
         path = self.write("clash.ba2", writer.gnrl([("a", b"file"), ("a/b.txt", b"inside"), ("c.txt", b"ok")]))

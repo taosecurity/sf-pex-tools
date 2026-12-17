@@ -210,14 +210,14 @@ class Archive:
             (n,) = struct.unpack("<H", self._need(2, "name table"))
             e["name"] = self._need(n, "name table").decode("utf-8", "surrogateescape").replace("\\", "/")
             e["key"] = name_key(e["name"])
-        # The game looks names up without regard to case, so two entries with the same key are ambiguous:
-        # list shows them, extract skips them, diff stops.
-        seen = set()
-        self.duplicates = set()
-        for e in self.entries:
-            (self.duplicates if e["key"] in seen else seen).add(e["key"])
+            e["disk_key"] = disk_key(e["name"])
+        # The game looks names up without regard to A-Z case, so two entries with the same key are ambiguous:
+        # list shows them, extract skips them, diff stops. Extract also skips names that are one file on a
+        # Windows disk (disk_key), so one never overwrites the other.
+        self.duplicates = _stored_twice(e["key"] for e in self.entries)
+        self.disk_duplicates = _stored_twice(e["disk_key"] for e in self.entries)
         if self.duplicates:
-            log(f"{self.path}: {len(self.duplicates)} name(s) stored more than once (spelled differently: letter case, empty or . parts)")
+            log(f"{self.path}: {len(self.duplicates)} name(s) stored more than once (spelled differently: A-Z case, empty or . parts)")
         for e in self.entries:
             for off, packed, size in e["chunks"]:
                 if off + (packed or size) > self.length:
@@ -320,6 +320,7 @@ def _fold_char(c):
 
 
 _FOLD = {}  # character -> folded character, filled as names are met
+_ASCII_UPPER = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 def name_parts(name):
@@ -328,10 +329,26 @@ def name_parts(name):
 
 
 def name_key(name):
-    """The same stored file however it is spelled: its parts, with letter case ignored the way Windows ignores
-    it (each letter to its single upper-case letter, so "É" and "é" are one name). Full case folding
-    (casefold) is not used: it would join names that are different files, such as "strasse" and "straße"."""
+    """The same stored file however it is spelled: its parts, with A-Z case ignored. Only ASCII letters are
+    folded, as the game's own name lookup does; folding all of Unicode (str.upper or casefold) would join
+    names that are different files, such as "strasse" and "straße"."""
+    return "/".join(name_parts(name)).translate(_ASCII_UPPER)
+
+
+def disk_key(name):
+    """The same file on a Windows disk: name_key's parts with letter case ignored the way Windows ignores it
+    (each letter to its single upper-case letter, so "É" and "é" are one file). Only extract uses it. Full
+    case folding (casefold) is not used: it would join names that are different files, such as "strasse"
+    and "straße"."""
     return "".join(_FOLD.setdefault(c, _fold_char(c)) for c in "/".join(name_parts(name)))
+
+
+def _stored_twice(keys):
+    """The keys that occur more than once."""
+    seen, twice = set(), set()
+    for k in keys:
+        (twice if k in seen else seen).add(k)
+    return twice
 
 
 _RESERVED = ({"con", "prn", "aux", "nul", "conin$", "conout$"}
@@ -382,7 +399,7 @@ def cmd_extract(archive, out_dir, needle, force):
         for e in a.entries:
             if needle not in e["name"].lower():
                 continue
-            if e["key"] in a.duplicates:
+            if e["disk_key"] in a.disk_duplicates:
                 say(f"skipped (the archive stores this name more than once, spelled differently): {e['name']!r}")
                 skipped += 1
                 continue
@@ -445,7 +462,7 @@ def cmd_extract(archive, out_dir, needle, force):
 
 def _would_unpack(a, e, base, force):
     """The cheap skip checks cmd_extract makes before unpacking an entry, without printing anything."""
-    if e["key"] in a.duplicates:
+    if e["disk_key"] in a.disk_duplicates:
         return False
     path = safe_target(base, e["name"])
     if path is None or os.path.isdir(path):
@@ -531,7 +548,7 @@ def _by_name(archive, needle):
         if needle not in e["name"].lower():
             continue
         if k in archive.duplicates:
-            raise BA2Error(f"{archive.path}: two stored files have the name {e['name']!r} (spelled differently: letter case, empty or . parts); "
+            raise BA2Error(f"{archive.path}: two stored files have the name {e['name']!r} (spelled differently: A-Z case, empty or . parts); "
                            f"the game loads only one of them")
         out[k] = e
     return out

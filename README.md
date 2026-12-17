@@ -291,6 +291,8 @@ Archives and scripts from other people are read with care:
   inside the output folder that point elsewhere) are skipped, and control characters in names are shown as `\xNN`.
 - The game looks names up without regard to the case of A to Z, so names an archive stores twice (ignoring that
   case, and empty or `.` parts such as `a//b` or `./a`) are marked by `list`, skipped by `extract` and stop `diff`.
+  `extract` also skips names that Windows would write to one file, such as an accented capital and its small
+  form, so one never overwrites the other.
 
 ## Limits
 
