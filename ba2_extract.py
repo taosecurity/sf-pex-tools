@@ -208,7 +208,7 @@ class Archive:
         self.f.seek(names_at)
         for e in self.entries:
             (n,) = struct.unpack("<H", self._need(2, "name table"))
-            e["name"] = self._need(n, "name table").decode("utf-8", "replace").replace("\\", "/")
+            e["name"] = self._need(n, "name table").decode("utf-8", "surrogateescape").replace("\\", "/")
             e["key"] = name_key(e["name"])
         # The game looks names up without regard to case, so two entries with the same key are ambiguous:
         # list shows them, extract skips them, diff stops.

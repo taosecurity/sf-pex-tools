@@ -119,6 +119,16 @@ class PexCompare(Temp):
         code, out, _ = run(pc.main, "dump", path)
         self.assertIn("# not compared: source path 'Alpha.psc', user 'amy-on-pc-02'", out)
 
+    def test_strings_differing_only_in_invalid_utf8_bytes_are_different(self):
+        data = read(fixture_pex("a1", "Alpha"))
+        one = data.replace(b"\x06\x00Reward", b"\x06\x00Rew\xffrd", 1)
+        two = data.replace(b"\x06\x00Reward", b"\x06\x00Rew\xferd", 1)
+        self.assertNotEqual(one, data)
+        self.assertNotEqual(one, two)
+        self.assertNotEqual(pc.listing(one, "a", False), pc.listing(two, "b", False))
+        code, out, _ = run(pc.main, "dump", self.write("odd.pex", one))  # printing such a name must not crash
+        self.assertEqual(code, 0, out)
+
     def test_two_files_matching_one_name_are_reported_not_compared(self):
         d = os.path.join(self.tmp, "dup")
         os.makedirs(os.path.join(d, "Scripts", "SfPexToolsTest"))
@@ -334,6 +344,15 @@ class Ba2Extract(Temp):
         self.assertEqual(code, 0)
         self.assertNotIn("\x1b", out)
         self.assertIn("evil\\x1b[31mred.txt", out)
+
+    def test_names_differing_only_in_invalid_utf8_bytes_are_two_names(self):
+        data = writer.gnrl([("a/qq1.txt", b"one"), ("a/qq2.txt", b"two")])
+        data = data.replace(b"qq1", b"\xff\xfe\xfd").replace(b"qq2", b"\xfe\xff\xfd")
+        path = self.write("odd.ba2", data)
+        code, out, _ = run(bx.main, "list", path)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("stored more than once", out)
+        self.assertEqual(len([l for l in out.splitlines() if l.strip()]), 2)
 
     def test_output_folder_at_a_filesystem_root(self):
         root = os.path.realpath(os.path.abspath(os.sep))

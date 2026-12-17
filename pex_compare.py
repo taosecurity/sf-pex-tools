@@ -110,7 +110,7 @@ class Reader:
 
     def wstr(self):
         n = self.u16(); self.need(n)
-        s = self.b[self.p:self.p + n].decode("utf-8", "replace"); self.p += n; return s
+        s = self.b[self.p:self.p + n].decode("utf-8", "surrogateescape"); self.p += n; return s
 
     def sref(self):
         i = self.u16()
