@@ -31,7 +31,7 @@ import sys
 import tempfile
 import zlib
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DEFAULT_MAX_MB = 1024
 LOG = None  # a file object when --verbose or --log is on
 _MAX_SIZE = DEFAULT_MAX_MB * 1024 * 1024

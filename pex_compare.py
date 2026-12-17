@@ -50,7 +50,7 @@ ba2_extract = _load_ba2()
 say = ba2_extract.say
 log = ba2_extract.log  # one log for both tools, so archive details reach it too
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 IDENT = "ident:"
 
 

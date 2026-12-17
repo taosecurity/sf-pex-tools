@@ -72,14 +72,14 @@ This tool was built with [Claude Code](https://claude.com/claude-code).
 1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the
    installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type
    `python --version`. It should print a version number. (The tools themselves need only Python 3.11 or newer.)
-2. Download `sf-pex-tools-0.1.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
-   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.1.0.zip SHA256` (on Linux,
-   `sha256sum -c sf-pex-tools-0.1.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
+2. Download `sf-pex-tools-0.2.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
+   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.2.0.zip SHA256` (on Linux,
+   `sha256sum -c sf-pex-tools-0.2.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
 3. Unzip it anywhere. Keep `pex_compare.py` and `ba2_extract.py` in the same folder, because `pex_compare.py`
    uses `ba2_extract.py` to read archives.
 4. Open the unzipped folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A
    Command Prompt window opens in that folder, ready for the commands in this README.
-5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.1.0`.
+5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.2.0`.
 6. Only if you'll read LZ4-compressed archives (the game's texture archives use LZ4; archives made by the
    Creation Kit's Archive2 for scripts use zlib): `python -m pip install lz4==4.4.5`. The tools tell you
    when an archive needs it.

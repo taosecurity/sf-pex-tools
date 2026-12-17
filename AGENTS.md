@@ -1,7 +1,7 @@
 # AGENTS.md: sf-pex-tools for AI assistants
 
 Plain steps for an AI assistant helping someone use sf-pex-tools. Every command here was run once on
-sf-pex-tools 0.1.0 before release. The [README](README.md) has the full description.
+sf-pex-tools 0.2.0 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -25,12 +25,12 @@ Champollion) or to pack archives (use the Creation Kit's Archive2).
 
 ## 3. Install
 
-Download `sf-pex-tools-0.1.0.zip` from https://github.com/taosecurity/sf-pex-tools/releases and check it against
+Download `sf-pex-tools-0.2.0.zip` from https://github.com/taosecurity/sf-pex-tools/releases and check it against
 the `.sha256` file:
 
-    certutil -hashfile sf-pex-tools-0.1.0.zip SHA256
+    certutil -hashfile sf-pex-tools-0.2.0.zip SHA256
 
-On Linux: `sha256sum -c sf-pex-tools-0.1.0.zip.sha256`. Unpack it anywhere, and keep `pex_compare.py` and
+On Linux: `sha256sum -c sf-pex-tools-0.2.0.zip.sha256`. Unpack it anywhere, and keep `pex_compare.py` and
 `ba2_extract.py` in the same folder. For LZ4 archives only:
 
     python -m pip install lz4==4.4.5
