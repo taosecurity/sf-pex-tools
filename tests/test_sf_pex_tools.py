@@ -351,7 +351,7 @@ class Ba2Extract(Temp):
                          ["x/out/ok/good.txt"])
 
     def test_device_names_are_refused_in_every_spelling(self):
-        base = os.path.join(self.tmp, "out")
+        base = os.path.realpath(os.path.join(self.tmp, "out"))  # as cmd_extract passes it (Windows temp dirs are short paths)
         for bad in ("nul .txt", "CONIN$", "conout$.txt", "a/COM\u00b9", "lpt\u00b2.log", "x/Com9 .dat"):
             with self.subTest(name=bad):
                 self.assertIsNone(bx.safe_target(base, bad))
