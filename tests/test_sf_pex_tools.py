@@ -427,6 +427,12 @@ class Ba2Extract(Temp):
         self.assertIn("is in the way of its folder", out)
         self.assertIn("2 file(s) extracted, 1 skipped", out)
 
+    def test_readme_does_not_promise_data_for_where(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            rows = [l for l in f if l.startswith("| `--data")]
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn("where", rows[0])
+
     def test_extract_exits_2_when_a_write_fails(self):
         path = self.write("w.ba2", writer.gnrl([("a.txt", b"one"), ("b.txt", b"two")]))
         out_dir = os.path.join(self.tmp, "o")

@@ -252,7 +252,7 @@ Options go after the command name.
 |---|---|---|
 | `--ignore-debug` | `compare`, `dump` | Leave out line-number debug info, which changes when only comments or blank lines move |
 | `--json` | `compare` | Print the result as JSON |
-| `--data <folder>` | `list`, `extract`, `diff`, `where` | Where to look up an archive given by bare name |
+| `--data <folder>` | `list`, `extract`, `diff` | Where to look up an archive given by bare name |
 | `--force` | `extract` | Replace files that are already in the output folder |
 | `--max-size <MB>` | `extract`, `diff` | Largest single file to unpack (default 1024 MB) |
 | `--verbose` | all | Write a troubleshooting log to stderr |

@@ -588,7 +588,7 @@ def main(argv=None):
     p = _Parser(prog="ba2_extract.py", description="List, extract and compare files in BA2 archives. "
                 "Options go after the command name.",
                 epilog="Exit codes: 0 OK (diff: identical), 1 diff found differences, 2 error (extract: also when entries that are "
-                       "damaged or over --max-size were skipped; the others were still extracted).")
+                       "damaged, over --max-size or couldn't be written were skipped; the others were still extracted).")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = p.add_subparsers(dest="cmd", metavar="command", parser_class=_Parser)
     s = sub.add_parser("list", parents=[common], help="list stored paths that contain the text")
@@ -598,7 +598,7 @@ def main(argv=None):
     s.add_argument("--force", action="store_true", help="replace files that are already there")
     s = sub.add_parser("diff", parents=[common], help="files that are new, removed or changed between two archives")
     s.add_argument("a"); s.add_argument("b"); s.add_argument("text", nargs="?", default="")
-    sub.add_parser("where", parents=[common], help="show the Starfield Data folders found")
+    sub.add_parser("where", parents=[common], help="show the Starfield Data folders found (ignores --data)")
     args = p.parse_args(argv)
     if not args.cmd:
         p.print_help()
