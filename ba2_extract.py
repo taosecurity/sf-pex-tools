@@ -317,7 +317,8 @@ def name_key(name):
     return "".join(_FOLD.setdefault(c, _fold_char(c)) for c in "/".join(name_parts(name)))
 
 
-_RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
+_RESERVED = ({"con", "prn", "aux", "nul", "conin$", "conout$"}
+             | {f"{d}{i}" for d in ("com", "lpt") for i in "123456789¹²³"})
 
 
 def safe_target(base, name):
@@ -326,7 +327,7 @@ def safe_target(base, name):
     if not parts:
         return None
     for p in parts:
-        if p == ".." or ":" in p or "\x00" in p or p.split(".")[0].lower() in _RESERVED or p != p.rstrip(" ."):
+        if p == ".." or ":" in p or "\x00" in p or p.split(".")[0].rstrip(" ").lower() in _RESERVED or p != p.rstrip(" ."):
             return None
     try:
         path = os.path.realpath(os.path.join(base, *parts))

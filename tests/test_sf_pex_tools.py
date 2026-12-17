@@ -338,6 +338,13 @@ class Ba2Extract(Temp):
         self.assertEqual(sorted(w.replace("\\", "/") for w in written if not w.endswith(".ba2")),
                          ["x/out/ok/good.txt"])
 
+    def test_device_names_are_refused_in_every_spelling(self):
+        base = os.path.join(self.tmp, "out")
+        for bad in ("nul .txt", "CONIN$", "conout$.txt", "a/COM\u00b9", "lpt\u00b2.log", "x/Com9 .dat"):
+            with self.subTest(name=bad):
+                self.assertIsNone(bx.safe_target(base, bad))
+        self.assertIsNotNone(bx.safe_target(base, "a/console.txt"))
+
     def test_control_characters_in_names_are_shown_escaped(self):
         path = self.write("esc.ba2", writer.gnrl([("evil\x1b[31mred.txt", b"x")]))
         code, out, _ = run(bx.main, "list", path)
