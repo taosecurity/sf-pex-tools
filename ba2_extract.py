@@ -347,7 +347,7 @@ def cmd_list(archive, needle):
 def cmd_extract(archive, out_dir, needle, force):
     base = os.path.realpath(out_dir)
     umask = _umask() if force and os.name == "posix" else 0  # read once, before any file is written
-    n = skipped = damaged = 0
+    n = skipped = damaged = failed = 0
     checked = set()  # folders known to be folders (for _file_in_the_way)
     with Archive(archive) as a:
         # A missing lz4 stops the run before any file is written, but only if an entry that will really be
@@ -393,7 +393,7 @@ def cmd_extract(archive, out_dir, needle, force):
             except OSError as err:  # permission denied, path too long, or a file appeared meanwhile
                 say(f"skipped (can't make its folder: {err.strerror or err}): {e['name']!r}")
                 log(f"makedirs failed for {path}: {err!r}")
-                skipped += 1
+                failed += 1
                 continue
             try:
                 if force:
@@ -407,14 +407,15 @@ def cmd_extract(archive, out_dir, needle, force):
             except OSError as err:
                 say(f"skipped (can't write it here: {err.strerror or err}): {e['name']!r}")
                 log(f"write failed for {path}: {err!r}")
-                skipped += 1
+                failed += 1
                 continue
             log(f"wrote {path} ({len(data)} bytes, {len(e['chunks'])} chunk(s))")
             say(f"extracted {e['name']} ({len(data)} bytes)")
             n += 1
     say(f"{n} file(s) extracted" + (f", {skipped} skipped" if skipped else "")
+        + (f", {failed} couldn't be written" if failed else "")
         + (f", {damaged} couldn't be unpacked" if damaged else ""))
-    return 2 if damaged else 0
+    return 2 if damaged or failed else 0
 
 
 def _would_unpack(a, e, base, force):

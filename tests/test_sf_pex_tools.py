@@ -427,6 +427,26 @@ class Ba2Extract(Temp):
         self.assertIn("is in the way of its folder", out)
         self.assertIn("2 file(s) extracted, 1 skipped", out)
 
+    def test_extract_exits_2_when_a_write_fails(self):
+        path = self.write("w.ba2", writer.gnrl([("a.txt", b"one"), ("b.txt", b"two")]))
+        out_dir = os.path.join(self.tmp, "o")
+        real = bx._write_exclusive
+
+        def refuse(target, data):
+            if target.endswith("a.txt"):
+                raise PermissionError(13, "Access is denied")
+            return real(target, data)
+
+        bx._write_exclusive = refuse
+        try:
+            code, out, _ = run(bx.main, "extract", path, out_dir)
+        finally:
+            bx._write_exclusive = real
+        self.assertEqual(code, 2)
+        self.assertIn("can't write it here", out)
+        self.assertIn("1 file(s) extracted, 1 couldn't be written", out)
+        self.assertTrue(os.path.isfile(os.path.join(out_dir, "b.txt")))
+
     def test_a_damaged_entry_is_skipped_and_the_rest_extracted(self):
         good = writer.gnrl([("ok.txt", b"fine"), ("deep/new/x.txt", b"much longer text")])
         data = bytearray(good)

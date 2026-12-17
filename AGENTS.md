@@ -115,7 +115,8 @@ test skips on Windows.
 - **Exit codes:** `pex_compare.py`: 0 all equivalent, 1 differences, 2 unreadable, a `DUPLICATE` name, or bad
   arguments.
   `ba2_extract.py`: 0 OK (`diff`: identical), 1 `diff` found differences, 2 unreadable archive (`extract`:
-  some entries were damaged or over `--max-size` and were skipped, the rest were extracted; `diff`: also a
+  some entries were damaged, over `--max-size` or couldn't be written (`skipped (can't write it here ...)`)
+  and were skipped, the rest were extracted; `diff`: also a
   name stored twice, or damage in a file whose size didn't change), or bad arguments. A `diff` line with
   `stated sizes` doesn't prove the file unpacks; use `extract` or `pex_compare.py compare` to check that.
 - **Log:** only when asked: `--verbose` to stderr, or `--log FILE`, which adds to the end of FILE.
