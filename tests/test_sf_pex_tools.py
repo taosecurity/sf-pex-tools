@@ -371,6 +371,15 @@ SfPexToolsTest/PexDoor.pex
     debug.ExecuteConsole("prid " + GetFormID())  [debug.ExecuteConsole]
 """)
 
+    def test_calls_names_the_same_function_on_other_types(self):
+        """Form has GetFormID and ObjectReference inherits it, which only the game's scripts show."""
+        code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "Form.GetFormID,quest.SetStage")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[:2], ["2 scripts, 2 matching calls in 1 function of 1 script",
+                                                "not shown, because they are on other types: ObjectReference.GetFormID"])
+        doc = json.loads(run(pc.main, "summary", self.DOORS, "--calls", "Form.SetStage", "--json")[1])
+        self.assertEqual((doc["matches"], doc["other_types"]), ([], [{"script": "quest", "function": "SetStage", "count": 2}]))
+
     def test_calls_refs_finds_moves_disables_and_deletes(self):
         code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "refs")
         self.assertEqual(code, 0)
@@ -540,9 +549,11 @@ CHANGED: PexDoorBase.pex
             self.assertGreater(tried, 40)
 
     def test_small_changes_that_are_easy_to_miss(self):
-        """The original is compiled with the optimizer and the changed copy without it. Flash, Check and Count are the
-        same in both: Flash passes whole numbers as Floats next to conditions (a && b), also in a loop, Check has
-        a = a && b, and Count declares `Int i` twice, which the compiler numbers after Again's."""
+        """The original is compiled with the optimizer and the changed copy without it. Flash, Check, Look and Count are
+        the same in both: Look keeps a result that nothing reads, Flash passes whole numbers as Floats
+        next to conditions (a && b), also in a loop, Check has
+        a = a && b, and Count declares `Int i` twice, which the compiler numbers after Again's. Announce builds its
+        trace text up in a variable."""
         new, old = (os.path.join(PEX, name) for name in ("details-changed", "details"))
         code, out, err = run(pc.main, "summary", new, "--against", old)
         self.assertEqual((code, err), (1, ""))
@@ -588,9 +599,35 @@ CHANGED: SfPexToolsTest/Lamp.pex
 
     def test_a_damaged_original_is_named(self):
         cut = self.write("cut.pex", read(self.door(self.OLD))[:700])
-        code, out, err = run(pc.main, "summary", self.NEW, "--against", cut)
+        code, out, _ = run(pc.main, "summary", self.door(self.NEW), "--against", cut)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("1 script: 1 unreadable\n\nUNREADABLE: PexDoor.pex  (" + cut), out)
+
+    def test_a_folder_against_one_script_is_refused(self):
+        code, out, err = run(pc.main, "summary", self.NEW, "--against", self.door(self.OLD))
         self.assertEqual((code, out), (2, ""))
-        self.assertTrue(err.startswith(f"error: {cut}: "), err)
+        self.assertEqual(err, f"error: {self.door(self.OLD)} is one script, so give one script to compare with it, "
+                              f"not {self.NEW}\n")
+
+    def test_any_folder_that_holds_the_scripts_works(self):
+        whole = run(pc.main, "summary", self.NEW, "--against", self.OLD)[1]
+        inner = os.path.join(self.NEW, "SfPexToolsTest")
+        code, out, _ = run(pc.main, "summary", inner, "--against", os.path.join(self.OLD, "SfPexToolsTest"))
+        self.assertEqual((code, out), (1, whole.replace(": SfPexToolsTest/", ": ")))
+        self.assertEqual(run(pc.main, "summary", inner, "--against", self.OLD)[:2], (code, out))
+
+    def test_two_files_that_hold_the_same_script(self):
+        mod = os.path.join(self.tmp, "mod")
+        for option in ("A", "B"):
+            shutil.copytree(self.OLD, os.path.join(mod, option, "Scripts"))
+        os.remove(os.path.join(mod, "B", "Scripts", "SfPexToolsTest", "PexDoorBase.pex"))
+        code, out, _ = run(pc.main, "summary", mod, "--against", self.OLD)
+        self.assertEqual((code, out), (2, """\
+2 scripts: 1 the same, 1 duplicate
+
+DUPLICATE: A/Scripts/SfPexToolsTest/PexDoor.pex  (more than one file holds this script: \
+A/Scripts/SfPexToolsTest/PexDoor.pex, B/Scripts/SfPexToolsTest/PexDoor.pex)
+"""))
 
     def test_a_mod_folder_with_data_scripts(self):
         mod = os.path.join(self.tmp, "mod")

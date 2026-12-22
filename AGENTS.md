@@ -82,12 +82,18 @@ test skips on Windows.
       python -I pex_compare.py summary tests/fixtures/pex/summary --calls refs
       python -I pex_compare.py summary tests/fixtures/pex/summary --calls SetStage,Debug.ExecuteConsole
 
+  Prefer the function's name alone. `ObjectReference.MoveTo` misses calls listed under another type
+  (`actor.MoveTo`), because a `.pex` doesn't say what the game's types inherit. A line starting `not shown, because
+  they are on other types:` names what was left out.
+
 - Show only what a mod's scripts changed from the originals of the same name, leaving out `Debug.Trace` calls
   (exit code 1 here):
 
       python -I pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary
 
   For the game's own scripts, give the full path to `Starfield - Misc.ba2` after `--against`.
+  Scripts are matched by the name inside them, so any folder that holds them works. If the original is one `.pex`,
+  the first path must be one `.pex` too.
 
 - Either `summary` as JSON:
 
@@ -102,7 +108,8 @@ test skips on Windows.
     `default`, `const`), `variables` (`name`, `type`, `default`, `const`) and `functions` (`name`, `kind`, `state`,
     `returns`, `params`, `native`, `global`, `calls` with `script`, `function`, `count`, `own`).
   - With `--calls`: `problems` and `matches`, each with `in_script`, `in_function` and `calls` (`script`,
-    `function`, `own`, `text`).
+    `function`, `own`, `text`), and `other_types` (calls to a function of that name on a type that wasn't asked
+    for: `script`, `function`, `count`).
   - With `--against`: `against`, `only_in_original` and `scripts`: `{"script", "status"}` where status is
     `changed`, `new`, `only-traces`, `same`, `unreadable` or `duplicate` (the last two with `error`). A script
     that was compared also has `parts` (`change`, `line`), `functions` (the function's fields, then `change`,
@@ -118,8 +125,9 @@ test skips on Windows.
   can differ from the source.
 
   Known limits of `--against`: a script's own trace function counts as a call (only `Debug.Trace` is left out); a
-  function called inside a trace line shows as an added or removed call, but a property read there, or whose
-  value nothing uses, doesn't, even if it has its own `Get` function; when only one side was optimized,
+  function called inside a trace line shows as an added or removed call, but a property read there
+  doesn't, even if it has its own `Get` function; a value that nothing uses doesn't show, such as a local variable
+  that is set but never read; when only one side was optimized,
   `x = !(a == b)`, `x = a && x` and plain values worked out beforehand (`2 + 3`, `"a" + 5`, `2.7 as Int`,
   `SetName(7)` stored as `SetName("7")`) can show as changed; an `If` with nothing in it is left out, so a
   change to its condition isn't shown. `--calls` and `--against` can't be used together.
@@ -158,7 +166,8 @@ test skips on Windows.
 - **Input:** `.pex` files, folders (searched below them) and `.ba2` archives (read in memory). An archive can be
   given by bare name, which is looked up in `--data` or in the Steam and Game Pass Data folders.
 - **Output:** stdout. `compare` prints one line per script (`same`, `DIFFERENT` with a diff, `ONLY IN first`,
-  `ONLY IN second`, `UNREADABLE`, `DUPLICATE` when two files on one side match one name), or JSON with
+  `ONLY IN second`, `UNREADABLE`, `DUPLICATE` when two files on one side match one name, or
+  for `summary --against` hold the same script), or JSON with
   `--json`. `summary` prints a total and then each script, or JSON with `--json`. `extract` writes the files to the output folder you name and prints one line per file
   (`extracted ...` or `skipped (...)` with the reason: already there, unsafe name, name stored twice, a
   file/folder clash, or can't unpack it). Without `--force` it never replaces a file; with `--force` it swaps in a new file, so a

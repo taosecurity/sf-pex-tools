@@ -42,8 +42,8 @@ What a changed copy changed from the original (part of the output):
 ### Changes
 
 - `summary` takes a `.pex` file, a folder or a `.ba2` archive and lists each script's parent, properties with their defaults, variables, events and functions, and what each one calls, after a total.
-- `--calls NAMES` shows only the calls to those functions, with what each is called on and its arguments. `--calls refs` shows the calls that move, disable or delete references.
-- `--against ORIGINAL` shows only real changes, per function, and leaves out added, removed or changed `Debug.Trace` calls. It exits with code 0 when nothing but those changed, 1 for a changed or new script and 2 when a script can't be read or a name is a duplicate. The [README](README.md) lists its known limits.
+- `--calls NAMES` shows only the calls to those functions, with what each is called on and its arguments. A name such as `ObjectReference.MoveTo` also names the other types that function was called on. `--calls refs` shows the calls that move, disable or delete references.
+- `--against ORIGINAL` shows only real changes, per function, and leaves out added, removed or changed `Debug.Trace` calls. Scripts are matched by the name inside them. It exits with code 0 when nothing but those changed, 1 for a changed or new script and 2 when a script can't be read or a name is a duplicate. The [README](README.md) lists its known limits.
 - `--json` works with all of these.
 - Fixed: a script that tests which type an array has (`akThings is Form[]`) was reported as `UNREADABLE` (`unknown value type 8`). Now `dump`, `compare` and `summary` read it.
 - Fixed: `compare` could call two scripts the same when one uses a different Auto property whose name starts with `temp` (`tempRef` instead of `tempLast`), and `dump` didn't show such a property's name in the code.

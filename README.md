@@ -192,6 +192,17 @@ SfPexToolsTest/PexDoorBase.pex
     Marker.Delete()  [ObjectReference.Delete]
 ```
 
+A name such as `ObjectReference.MoveTo` finds only the calls that `summary` lists under that type. A `.pex` file
+doesn't say that an `Actor` is an `ObjectReference` too, so a `MoveTo` on an `Actor` can be listed as
+`actor.MoveTo`. Give only the function's name to find it on every type. If a type you gave left some out, a line
+at the top names them:
+
+```
+> python pex_compare.py summary tests/fixtures/pex/summary --calls Form.GetFormID
+2 scripts, 0 matching calls in 0 functions of 0 scripts
+not shown, because they are on other types: ObjectReference.GetFormID
+```
+
 How to read it:
 
 - The calls are rebuilt from the compiled script, so they can differ from the source. Arguments the source left
@@ -249,13 +260,17 @@ the archive's path, not only its name:
 python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x86)\Steam\steamapps\common\Starfield\Data\Starfield - Misc.ba2"
 ```
 
-- Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that only build their text.
+- Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that only build their text,
+  also in a local variable.
 - Most differences that come only from compiling with or without the compiler's optimizer don't count either.
   The known limits below name the ones that still show.
 - Not compared: documentation text, property groups, line numbers, and upper or lower case, also in text.
 - Scripts that are only in the original are counted, not listed (`--json` names them).
-- One `.pex` file against a folder or archive is matched by the script's name inside it, whatever the file is
-  called. Two single files are always compared with each other.
+- Scripts are matched by the name inside them, so any folder that holds them works, and so does one `.pex` file
+  against a folder or archive, whatever the file is called. If two files on one side hold the same script, such as
+  the options of a download, it is a `DUPLICATE` and not compared.
+- Two single files are always compared with each other. If the original is one `.pex` file, give one `.pex` file
+  to compare with it.
 - `--calls` can't be used together with `--against`.
 - The exit code is 0 if nothing changed or only `Debug.Trace` calls did, 1 if a script changed or is new, and 2
   if a script couldn't be read or a name is a `DUPLICATE`.
@@ -264,7 +279,8 @@ Known limits of `--against`:
 
 - A call to a script's own trace function counts as a call. Only `Debug.Trace` itself is left out.
 - A function called inside a trace line shows as an added or removed call, because it runs. A property read inside
-  a trace line, or whose value nothing uses, doesn't show, even if the property has its own `Get` function.
+  a trace line doesn't show, even if the property has its own `Get` function.
+- A value that nothing uses doesn't show, such as a local variable that is set but never read.
 - A function can show as changed only because one of the scripts was compiled with the optimizer, where the source
   has `x = !(a == b)` or `x = a && x`, or plain values that the optimizer works out beforehand: `2 + 3`,
   `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).

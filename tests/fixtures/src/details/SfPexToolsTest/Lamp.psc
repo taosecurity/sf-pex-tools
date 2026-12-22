@@ -35,6 +35,10 @@ Function Count(Int aiCount)
     EndIf
 EndFunction
 
+Function Look()
+    ObjectReference found = GetLinkedRef()
+EndFunction
+
 Function Announce()
     Debug.Trace("[SfPexToolsTest] on")
 EndFunction

@@ -20,7 +20,8 @@ order, and writes a plain listing. Two scripts are equivalent when their listing
 functions each one calls with a count, after a total for all the scripts. --calls <names> shows only the calls to
 those functions instead, each with what it is called on and its arguments (as code rebuilt from the compiled
 script, so it can differ from the source); --calls refs stands for the game functions that move, disable or
-delete references.
+delete references. A call is named after the type of what it is made on, unless one of the scripts read shows which
+parent has the function, so --calls <Type.Function> also says which other types that function was called on.
 
 summary <A> --against <original> shows only what <A> changed from the original scripts of the same name (such as the
 game's, in "Starfield - Misc.ba2"): the properties, variables, struct members, guards and functions added (+),
@@ -29,7 +30,8 @@ Debug.Trace calls don't count as a change, nor do the instructions that only bui
 inside a trace line does, because it runs. Most differences that come only from compiling with or without the
 compiler's optimizer don't count either (the README lists the few that do). Not compared: documentation text,
 property groups, line numbers, and upper or lower case, also in text (the compiler changes it by itself). Scripts
-only in the original are counted, not listed (--json names them).
+only in the original are counted, not listed (--json names them). Scripts are matched by the name inside them, not
+by their path. If <original> is one .pex file, <A> must be one too, and the two are always compared.
 
 Options (after the command): --ignore-debug (compare, dump: leave out line-number debug info, which changes when
 only comments or blank lines move), --json (compare, summary: machine-readable result), --verbose (log to
@@ -40,7 +42,8 @@ Never compared: the compile time, the source file's modification time, the strin
 and by whom it was built (the source file's folder, the user name and the machine name; `dump` shows them on
 a "# not compared" line). Instruction order inside a function is always compared as written.
 Two files that match one script name (Scripts/X.pex and X.pex, or names differing only in case) are
-reported as DUPLICATE and not compared; the other scripts still are.
+reported as DUPLICATE and not compared; the other scripts still are. So are two files that hold the same script,
+in summary --against.
 Exit codes: 0 all equivalent (dump, summary: everything was read; summary --against: nothing changed, or only
 Debug.Trace calls), 1 differences found (summary --against: a changed or new script), 2 a file could not be read,
 a DUPLICATE name, or bad arguments.
@@ -867,22 +870,30 @@ def _json_function(fn):
 
 
 def _show_matches(found, wanted, result, first, as_json):
-    """`summary --calls`: every call to the wanted functions, under the script and function that make it."""
+    """`summary --calls`: every call to the wanted functions, under the script and function that make it. A wanted
+    Type.Function also names the calls to that function on other types, because those types may inherit it."""
     matches = []  # (script, function, its matching calls)
+    names, others = {n.rpartition(".")[2] for n in wanted}, collections.Counter()
     for s in found:
         for fn in (fn for o in s.get("objects", []) for fn in o["functions"]):
             hits = [c for c in fn["calls"] if c["function"].lower() in wanted
                     or f"{c['script']}.{c['function']}".lower() in wanted]
+            others.update((c["script"], c["function"]) for c in fn["calls"]
+                          if c["function"].lower() in names and c not in hits)
             if hits:
                 matches.append((s["script"], fn, hits))
     if as_json:
         result["matches"] = [{"in_script": script, "in_function": _json_function(fn),
                               "calls": [{k: c[k] for k in ("script", "function", "own", "text")} for c in hits]}
                              for script, fn, hits in matches]
+        result["other_types"] = [{"script": s, "function": f, "count": n} for (s, f), n in sorted(others.items())]
         print(json.dumps(_json_text(result), indent=2))
         return result["exit_code"]
     say(f"{first}, {_n(sum(len(hits) for _, _, hits in matches), 'matching call')} in "
         f"{_n(len(matches), 'function')} of {_n(len({script for script, _, _ in matches}), 'script')}")
+    if others:
+        say("not shown, because they are on other types: "
+            + ", ".join(f"{s}.{f}" + (f" x{n}" if n > 1 else "") for (s, f), n in sorted(others.items())))
     for s in result["problems"]:
         say(f"{s['status'].upper()}: {s['script']}  ({s['error']})")
     last = None
@@ -931,7 +942,8 @@ def _constant(op, args, type_name):
 
 def _settled(fn):
     """A function's instructions without what doesn't matter for comparing. Left out with its Debug.Trace calls is what
-    nothing uses once they are gone: the instructions that only built their text, and a test with nothing left to skip.
+    nothing uses once they are gone: the instructions that only built their text, also in a named local variable, and a
+    test with nothing left to skip.
     A function called inside a trace line stays, because it runs.
     The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two most common
     savings are made here for every script: a result goes straight to its variable, not through a temporary one (_joined
@@ -970,22 +982,36 @@ def _settled(fn):
             found.append(found[-1] + k)
         return found
 
-    before = None
-    while before != sum(kept):
-        before, place = sum(kept), places()
-        used = set()  # temporaries that a later instruction reads
-        for i in reversed(range(len(code))):  # what nothing uses
-            if not kept[i]:
+    def without_unused(local=None):
+        """(kept without what sets a temporary that no later instruction reads, or sets the variable `local`; the other
+        variables that what is left reads; the calls that stay although nothing uses their result)"""
+        left, place, used, calls = list(kept), places(), set(), []
+        for i in reversed(range(len(code))):
+            if not left[i]:
                 continue
             op, args = code[i]
             at = _result_at(op)
-            sets = args[at][1] if at is not None and _temporary(args[at]) else None
-            if (i in targets and place[targets[i]] == place[i] + 1
-                    or sets and sets not in used and op not in RUNS_CODE):
-                kept[i] = False
+            sets = args[at][1] if at is not None and args[at][0] == "ident" else None
+            unused = sets is not None and (sets == local or _is_temporary(sets) and sets not in used)
+            if i in targets and place[targets[i]] == place[i] + 1 or unused and op not in RUNS_CODE:
+                left[i] = False
                 continue
-            used.discard(sets)
-            used.update(a[1] for n, a in enumerate(args) if n != at and _temporary(a))
+            if unused:
+                calls.append((args, at))
+            if sets is not None and _is_temporary(sets):
+                used.discard(sets)
+            used.update(a[1] for n, a in enumerate(args) if n != at and a[0] == "ident")
+        return left, used, calls
+
+    before = None
+    while before != sum(kept):
+        before = sum(kept)
+        for local in (None, *(n for n in types if not _is_temporary(n))):
+            left, used, calls = without_unused(local)
+            if local not in used:  # nothing but its own next value was made from it
+                kept = left
+                for args, at in calls:  # the optimizer keeps the variable's name here, the plain code a temporary's
+                    args[at] = ("None", None)
         place = places()
         landings = {place[t] for i, t in targets.items() if kept[i]}
         used, following, used_after = set(), None, set()
@@ -1143,11 +1169,17 @@ def _changed_functions(old, new):
 
 
 def _by_script_name(found):
-    """One script read from a file of its own, keyed by the name it has inside, as a folder or archive has it."""
-    for s in found.values():
-        for o in s.get("objects", []):
-            return {_key(o["name"].replace(":", "/") + ".pex"): s}
-    return found
+    """The scripts of one place, keyed by the name each has inside, so any folder of them can be given. One that
+    couldn't be read keeps its path as the key."""
+    named = {}
+    for key, s in found.items():
+        if s["status"] == "read" and s["objects"]:
+            key = _key(s["objects"][0]["name"].replace(":", "/") + ".pex")
+        named.setdefault(key, []).append(s)
+    return {key: same[0] if len(same) == 1 else
+            {"script": same[0]["script"], "status": "duplicate",
+             "error": "more than one file holds this script: " + ", ".join(s["script"] for s in same)}
+            for key, same in named.items()}
 
 
 def summary_against(path, original, as_json):
@@ -1155,13 +1187,10 @@ def summary_against(path, original, as_json):
     (new, new_single), (old, old_single) = _read_scripts(path), _read_scripts(original)
     if new_single and old_single:
         old = dict(zip(new, old.values()))
-    elif new_single:
-        new = _by_script_name(new)
     elif old_single:
-        for s in old.values():
-            if s["status"] != "read":
-                raise ValueError(s["error"])
-        old = _by_script_name(old)
+        raise ValueError(f"{original} is one script, so give one script to compare with it, not {path}")
+    else:
+        new, old = _by_script_name(new), _by_script_name(old)
     everything = [[o for s in side.values() for o in s.get("objects", [])] for side in (new, old)]
     for side, others in ((new, everything[0] + everything[1]), (old, everything[1] + everything[0])):
         objects = [o for k in side if k in new and k in old for o in side[k].get("objects", [])]
@@ -1256,7 +1285,8 @@ def main(argv=None):
     s.add_argument("path")
     s.add_argument("--calls", metavar="NAMES",
                    help="show only the calls to these functions, with what each is called on and its arguments "
-                        "(names separated by commas, such as SetStage,Debug.Trace; refs stands for: "
+                        "(names separated by commas, such as SetStage,Debug.Trace; a function's name alone finds it on "
+                        "every type; refs stands for: "
                         + ", ".join(REF_CALLS) + ")")
     s.add_argument("--against", metavar="ORIGINAL",
                    help="show only what changed from the scripts of the same name in ORIGINAL (a script, a folder or a "
