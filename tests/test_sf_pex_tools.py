@@ -277,6 +277,28 @@ class PexCompare(Temp):
         self.assertEqual(run(pc.main, "--version")[0], 0)
 
 
+class ArrayType(unittest.TestCase):
+    """The compiler stores the type in `akThings is Form[]` as value type 8; before 0.3.0 such a script was UNREADABLE."""
+    SHELF = os.path.join(PEX, "array-type", "SfPexToolsTest", "Shelf.pex")
+
+    def test_dump_shows_the_array_types(self):
+        code, out, _ = run(pc.main, "dump", self.SHELF)
+        self.assertEqual(code, 0, out)
+        tested = [line.split("ident:akThings, ")[1] for line in out.splitlines() if " is ident:" in line]
+        self.assertEqual(tested, ["ident:sfpextoolstest:shelf#slot[]", "ident:form[]"])
+
+    def test_compare_sees_a_changed_array_type(self):
+        data = read(self.SHELF)
+        changed = data.replace(b"\x06\x00form[]", b"\x07\x00actor[]", 1)
+        self.assertNotEqual(data, changed)
+        self.assertNotEqual(pc.listing(data, "a", False), pc.listing(changed, "b", False))
+
+    def test_summary_reads_it(self):
+        code, out, _ = run(pc.main, "summary", self.SHELF)
+        self.assertEqual(code, 0, out)
+        self.assertIn("  function Int Count(Var[] akThings)", out.splitlines())
+
+
 class Summary(Temp):
     """`summary` on tests/fixtures/src/summary: PexDoor extends PexDoorBase, so the expected lines can be read there."""
     DOORS = os.path.join(PEX, "summary")

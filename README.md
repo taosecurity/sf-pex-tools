@@ -196,6 +196,7 @@ How to read it:
 
 - The calls are rebuilt from the compiled script, so they can differ from the source. Arguments the source left
   out show with their default values, and a value built up in a named variable shows as that variable's name.
+  A value that has no short form, such as a new array, shows as its type: `<Var[]>`.
 - A `.pex` file doesn't say which functions are the game's. So the total only splits the calls into those to
   functions the scripts you gave have themselves, and those to all other functions.
 - `summary` looks up what a script inherits in the scripts you give it, so give it the whole archive or folder.

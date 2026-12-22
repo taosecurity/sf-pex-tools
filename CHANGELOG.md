@@ -44,6 +44,7 @@ What a changed copy changed from the original (part of the output):
 - `--calls NAMES` shows only the calls to those functions, with what each is called on and its arguments. `--calls refs` shows the calls that move, disable or delete references.
 - `--against ORIGINAL` shows only real changes, per function, and leaves out added, removed or changed `Debug.Trace` calls. It exits with code 0 when nothing but those changed, 1 for a changed or new script and 2 when a script can't be read or a name is a duplicate. The [README](README.md) lists its known limits.
 - `--json` works with all of these.
+- Fixed: a script that tests which type an array has (`akThings is Form[]`) was reported as `UNREADABLE` (`unknown value type 8`). Now `dump`, `compare` and `summary` read it.
 
 ## 0.2.0 (2026-12-17)
 

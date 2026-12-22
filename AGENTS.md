@@ -110,7 +110,8 @@ test skips on Windows.
     (how many functions differ only in trace calls).
   - A handler for another script's event has the name `::remote_<type>_<event>` in JSON.
 
-  Reading the results: calls are rebuilt from the compiled script, so they can differ from the source. `own`
+  Reading the results: calls are rebuilt from the compiled script, so they can differ from the source. A value with no
+  short form, such as a new array, shows as its type (`<Var[]>`). `own`
   means one of the scripts read has that function; a `.pex` doesn't say which functions are the game's. A `?`
   type is a property of a parent script that wasn't read, so give the whole archive or folder. Events are told
   by name (a remote event, or a name starting with `On` with nothing returned). Upper and lower case in a text

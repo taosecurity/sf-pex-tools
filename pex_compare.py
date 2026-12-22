@@ -153,6 +153,8 @@ class Reader:
             return "float", self.f32()
         if t == 5:
             return "bool", bool(self.u8())
+        if t == 8:  # the type in `x is Form[]`; a type that isn't an array (`x is Form`) is stored as 1
+            return "ident", self.sref()
         raise PexError(f"{self.name}: unknown value type {t} at byte {self.p - 1}")
 
 
