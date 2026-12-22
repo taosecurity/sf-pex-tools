@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+### What's new
+
+`summary --against` misses less, `summary` shows the value of a read-only property, and `model_render.py` draws a model that keeps its geometry inside the `.nif`.
+
+### Example
+
+The bundled made-up script with read-only properties (part of the output):
+
+    > python pex_compare.py summary tests/fixtures/pex/read-only
+    1 script, 0 events, 0 functions, 0 calls to their own functions, 0 calls to others
+
+    SfPexToolsTest/Sign.pex: SfPexToolsTest:Sign extends ScriptObject
+      property String Blank = ""
+      property Int Height = 5  const
+      property Int Hooks
+      property Int Lines = -3
+      property Bool Lit = True
+    ...
+
+### Added
+
+- `model_render.py` draws a model that keeps its geometry inside the `.nif`, with the same size limits. 0.4.0 refuses such a model.
+
+### Fixed
+
+- `summary` showed no value for an AutoReadOnly property (0.3.0 and 0.4.0). It now does, also in `--json` and in `--against`.
+- `summary --against`, each in 0.3.0 and 0.4.0:
+  - Two single files that differed only in the script's name counted as the same.
+  - An original held by two files that matched none of your scripts was only counted. It is now listed as `DUPLICATE`, with exit code 2.
+  - A damaged script could show as a `DUPLICATE` of another file instead of `UNREADABLE`.
+  - A script with two names of one kind the same could count as the same although it had changed. The compiler makes no such script. It is now refused as `UNREADABLE`.
+  - A heading that differed only in upper or lower case got a `was` line.
+  - "The same calls" was said of long calls when only their shown part was the same.
+- `summary --calls refs` missed `InstantDock`, `InstantUndock`, `SnapIntoInteraction` and `TryToInstantDock` (0.3.0 and 0.4.0).
+- A pipe that closed early, as `| head -5` does, could end a run with `error: [Errno 22] Invalid argument` or a Python `Exception ignored` message (0.1.0 to 0.4.0). The run now ends without a message, and `extract` says that it stopped. The exit code is 2, so a script that checks the exit code of a tool in a pipe sees 2.
+- A damaged archive of the game's own made `model_render.py` advise moving it (0.4.0). It now says to verify the game files.
+
+### Also
+
+Since 0.4.0, `model_render.py` doesn't let Windows load a `fribidi.dll` from the working folder. The 0.4.0 entry left this out. No released version had the problem.
+
 ## 0.4.0 (2026-12-22)
 
 ### What's new

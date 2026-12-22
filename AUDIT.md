@@ -12,7 +12,7 @@ Backfilled on 2026-12-04 from our review notes; each review ran on the date in i
 - Round 4's own finds didn't block, but checking them on 123,162 models showed 1 blocking problem, fixed in 86427fe: a model that lists the same part twice was refused as damaged. Two models of a published mod do this.
 - Round 5 was clean.
 - Security review round 1 found 1 blocking problem, on Windows only, fixed in 025dace. Pillow looks for a file named `fribidi.dll`, and Windows also looked in the working folder, so a mod that holds such a file could have run its code when the script was run from the mod's folder. The working folder is now left out of that search.
-- Code review round 6, on that fix, was clean. Its two finds were known from rounds 3 and 4, and we left them alone: a Pillow built without its font library fails on `--view all`, and a folder whose name ends in `.ba2` inside a searched folder stops the run with an error that names it.
+- Code review round 6, on that fix, was clean. It had 10 findings (2 important, 8 nits). The two important ones were known from rounds 3 and 4, and we left them alone: a Pillow built without its font library fails on `--view all`, and a folder whose name ends in `.ba2` inside a searched folder stops the run with an error that names it.
 - Security review round 2 found nothing. It ran the script from a folder full of planted DLLs and Python files, before and after the fix: the old commit loaded `fribidi.dll` from there, and the new one loaded nothing. It also checked that a path stored in a model is never opened as a path, that nothing read from a file is run, and that the new CI job can only read.
 
 ## Release review of 0.3.0 (2026-12-22)

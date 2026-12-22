@@ -77,14 +77,14 @@ This tool was built with [Claude Code](https://claude.com/claude-code).
 1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the
    installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type
    `python --version`. It should print a version number.
-2. Download `sf-pex-tools-0.4.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
-   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.4.0.zip SHA256` (on Linux,
-   `sha256sum -c sf-pex-tools-0.4.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
+2. Download `sf-pex-tools-0.5.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
+   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.5.0.zip SHA256` (on Linux,
+   `sha256sum -c sf-pex-tools-0.5.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
 3. Unzip it anywhere. Keep the three scripts in the same folder, because `pex_compare.py` and `model_render.py`
    use `ba2_extract.py` to read archives.
 4. Open the unzipped folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A
    Command Prompt window opens in that folder, ready for the commands in this README.
-5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.4.0`.
+5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.5.0`.
 6. Only if you'll read LZ4-compressed archives (the game's texture archives use LZ4; archives made by the
    Creation Kit's Archive2 for scripts use zlib): `python -m pip install lz4==4.4.5`. The tools tell you
    when an archive needs it.
@@ -156,8 +156,8 @@ the compiler can store (Starfield's compiler writes `<SUPPRESSED>`). `dump` show
 ### What does a mod's script do?
 
 `summary` reads compiled scripts, so you don't need the source. It takes a `.ba2`, a folder or one `.pex` file and
-prints a total, then each script's parent, properties with their defaults, variables, events and functions, with
-the functions each one calls:
+prints a total, then each script's parent, properties with their defaults or read-only values, variables, events
+and functions, with the functions each one calls:
 
 ```
 > python pex_compare.py summary tests/fixtures/pex/summary
@@ -226,8 +226,8 @@ How to read it:
 
 `summary <mod> --against <original>` compares your scripts with the originals of the same name and shows only real
 changes: the properties, variables, struct members, guards, states and functions added (`+`), removed (`-`) or
-changed, and the calls each function gained or lost. `tests/fixtures/pex/summary-changed` is a changed copy of
-`tests/fixtures/pex/summary`, with one more script:
+changed, and the calls each function gained or lost (for two single files, also the script's name).
+`tests/fixtures/pex/summary-changed` is a changed copy of `tests/fixtures/pex/summary`, with one more script:
 
 ```
 > python pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary
@@ -268,13 +268,18 @@ python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x8
 - Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that build their text inside
   the call.
 - Most differences that come only from compiling with or without the compiler's optimizer don't count either.
-  The known limits below name the ones that still show.
+  The known limits below name the common ones that still show.
 - Not compared: documentation text, property groups, line numbers, and upper or lower case, also in text.
 - Scripts that are only in the original are counted, not listed (`--json` names them). One that can't be read is
-  listed as `UNREADABLE`, because it may be the original of a script that shows as new.
+  listed as `UNREADABLE`, and one that two files hold and that matches none of yours as `DUPLICATE`, because either
+  may be the original of a script that shows as new.
 - Scripts are matched by the name inside them, so any folder that holds them works, and so does one `.pex` file
   against a folder or archive, whatever the file is called. If two files on one side hold the same script, such as
-  the options of a download, it is a `DUPLICATE` and not compared.
+  the options of a download, it is a `DUPLICATE` and not compared. A damaged file is `UNREADABLE`, not a
+  `DUPLICATE`.
+- A script in which two properties, variables, struct members or functions have the same name isn't compared: it is
+  `UNREADABLE`, because one could hide the other. The compiler makes no such script, and `summary` without
+  `--against` still lists it.
 - Two single files are always compared with each other. If the original is one `.pex` file, give one `.pex` file
   to compare with it.
 - `--calls` can't be used together with `--against`.
@@ -291,7 +296,11 @@ Known limits of `--against`:
 - A function can show as changed only because one of the scripts was compiled with the optimizer, where the source
   has `x = !(a == b)` or `x = a && x`, or plain values that the optimizer works out beforehand: `2 + 3`,
   `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).
-- An `If` with nothing in it is left out, so a change to its condition isn't shown.
+- An `If` with nothing in it, or only `Debug.Trace` lines, is left out, so a change to its condition isn't shown.
+- Renaming a local variable shows as a change.
+- The game's scripts were compiled with `-release -final`. If you compile one of them again without these options,
+  the debug calls that they leave out, such as `Debug.TraceStack`, show as added.
+- The optimizer differences above are the common ones, not all of them.
 - It is made for scripts that came from the compiler. Someone who edits a `.pex` file by hand can hide a change
   from it. To check a script you don't trust, use `compare`, which compares every instruction.
 
@@ -363,7 +372,8 @@ exit code. `summary` takes `--json` too, alone or with `--calls` or `--against`;
 
 ### See what a model looks like
 
-`model_render.py` draws the shape of a `.nif` model and the `.mesh` files it names. The zip holds a made-up model,
+`model_render.py` draws the shape of a `.nif` model, with its geometry in `.mesh` files or inside the `.nif`. The
+zip holds a made-up model,
 a table with a mug and a label:
 
 ```
@@ -403,11 +413,13 @@ python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2
   `transparent` in a glass folder, and no `opaque` in the path. Names that only happen to hold the word don't count:
   `fiberglass`, `hourglass`, `ScienceGlass` (lab glassware), magnifying glass, `eyeglass`, `sunglass`, `spyglass`.
   Hidden objects and editor markers are not drawn. Skinned parts (clothing, bodies) are drawn as stored, without a
-  skeleton.
-- It reads Starfield models with their geometry in `.mesh` files. A model that keeps its geometry inside the
-  `.nif` is refused.
+  skeleton, so a head or a body can lie on its side, with its hair out of place.
+- It reads Starfield models only.
+- A mesh with millions of triangles that are each as big as the picture can take minutes to draw. Press Ctrl+C to
+  stop. No real model seen looks like that.
 - An existing picture is kept unless you add `--force`. `--size` (64 to 4096, default 1024) and `--background` (a
-  color name or `#rrggbb`) change the picture.
+  color name or `"#rrggbb"`) change the picture. Keep the quotes: without them, PowerShell and Bash read `#` as
+  the start of a comment.
 - Pictures of the game's models show Bethesda's work, so check its rules before you share one.
 
 ## Where your files are
@@ -439,8 +451,9 @@ Use `--data <folder>` to look somewhere else. Where mod managers keep a mod's ow
 
 For example, `python ba2_extract.py list "MyMod - Main.ba2" --data "%APPDATA%\Vortex\starfield\mods\MyMod-1.0"`.
 
-The tools never write into any of these folders unless you name one as the `extract` output folder. Don't do that:
-extract into a folder of your own, so that nothing you take out ends up loaded by the game or your mod manager.
+The tools never write into any of these folders unless you name one as the `extract` output folder, or name a file
+in one for `model_render.py`'s picture or for `--log`. Don't do that: write into a folder of your own, so that
+nothing you take out or make ends up loaded by the game or your mod manager.
 
 ## Options
 
@@ -456,7 +469,7 @@ commands.
 | `--data <folder>` | `list`, `extract`, `diff`, `model_render.py` | Where to look up an archive given by bare name. `model_render.py`: a folder or `.ba2` archive to search for the model and its mesh files; can be repeated |
 | `--view <view>` | `model_render.py` | `three-quarter` (default), `front`, `side`, `top` or `all` |
 | `--size <pixels>` | `model_render.py` | Side of the square picture, 64 to 4096 (default 1024) |
-| `--background <color>` | `model_render.py` | A color name or `#rrggbb` (default `#e8e8e8`) |
+| `--background <color>` | `model_render.py` | A color name or `"#rrggbb"`, in quotes (default `"#e8e8e8"`) |
 | `--force` | `extract`, `model_render.py` | Replace files that are already there |
 | `--max-size <MB>` | `extract`, `diff` | Largest single file to unpack (default 1024 MB) |
 | `--verbose` | all | Write a troubleshooting log to stderr |
@@ -473,6 +486,9 @@ commands.
 
 `model_render.py` exits with 0 when it wrote the picture, and 2 for bad arguments, a missing package or a model
 that can't be read.
+
+All three scripts also exit with 2 when their output is closed before all of it was printed, as `| head -5` does.
+They end without a message, except that `extract` says that it stopped, because files may be missing.
 
 ## Logging
 

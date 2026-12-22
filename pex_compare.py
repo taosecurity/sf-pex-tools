@@ -44,10 +44,11 @@ and by whom it was built (the source file's folder, the user name and the machin
 a "# not compared" line). Instruction order inside a function is always compared as written.
 Two files that match one script name (Scripts/X.pex and X.pex, or names differing only in case) are
 reported as DUPLICATE and not compared; the other scripts still are. So are two files that hold the same script,
-in summary --against.
+in summary --against. There a script in which two names of one kind are the same is UNREADABLE too.
 Exit codes: 0 all equivalent (dump, summary: everything was read; summary --against: nothing changed, or only
 Debug.Trace calls), 1 differences found (summary --against: a changed or new script), 2 a file could not be read,
-a DUPLICATE name (summary --against: also one that is only in the original), or bad arguments.
+a DUPLICATE name (summary --against: also one that is only in the original), or bad arguments. Also 2: the output
+was closed before all of it was printed, as `| head -5` does.
 It only reads files; it never writes them.
 """
 import argparse
@@ -76,7 +77,7 @@ say = ba2_extract.say
 write_out = ba2_extract.write_out
 log = ba2_extract.log  # one log for both tools, so archive details reach it too
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 IDENT = "ident:"
 
 
@@ -1311,7 +1312,8 @@ def main(argv=None):
                 "and summarize what they do. Options go after the command name.",
                 epilog="Exit codes: 0 all equivalent (dump, summary: everything was read; "
                        "summary --against: nothing but Debug.Trace calls changed), 1 differences found "
-                       "(summary --against: a changed or new script), 2 unreadable file, DUPLICATE name or bad arguments.")
+                       "(summary --against: a changed or new script), 2 unreadable file, DUPLICATE name, bad arguments "
+                       "or output closed early.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = p.add_subparsers(dest="cmd", metavar="command", parser_class=_Parser)
     s = sub.add_parser("dump", parents=[debug, common], help="print one script's listing")

@@ -14,7 +14,7 @@ own `Starfield - ` archives come after all others, and then the name that sorts 
 order isn't read).
 
 Options: --view three-quarter (default), front, side, top, or all (the four in one sheet); --size <pixels>
-(the picture is square; default 1024, 64 to 4096); --background <color name or #rrggbb>; --force (replace an
+(the picture is square; default 1024, 64 to 4096); --background <color name or "#rrggbb", in quotes>; --force (replace an
 existing picture); --verbose (log to stderr); --log <file> (log to a file).
 "front" is the side that faces +Y, the way actors face.
 
@@ -27,7 +27,8 @@ in its name), and every child of a switch node but the active one. Skinned parts
 skeleton). Starfield models only. Their geometry can be in .mesh files or inside the .nif.
 
 Drawing needs two packages:  python -m pip install numpy==2.4.6 pillow==13.0.0
-Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that can't be read. It writes only the
+Exit codes: 0 OK, 2 bad arguments, a missing package, a model that can't be read, or output closed early.
+It writes only the
 picture (and the --log file).
 """
 import argparse
@@ -55,7 +56,7 @@ name_key = ba2_extract.name_key
 say = ba2_extract.say
 log = ba2_extract.log
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 MAX_FILE = 64 * 1024 * 1024       # one .nif or .mesh
 MAX_TRIANGLES = 2_000_000         # one model
@@ -569,8 +570,8 @@ def main(argv=None):
                             epilog="example:\n"
                                    "  python model_render.py tests/fixtures/model/meshes/made/table.nif table.png\n\n"
                                    "Needs: python -m pip install numpy==2.4.6 pillow==13.0.0\n"
-                                   "Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that "
-                                   "can't be read.")
+                                   "Exit codes: 0 OK, 2 bad arguments, a missing package, a model that "
+                                   "can't be read,\nor output closed early.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     p.add_argument("model", help="a .nif file, or a stored name such as meshes\\folder\\thing.nif")
     p.add_argument("picture", help="the .png file to write")
@@ -579,7 +580,7 @@ def main(argv=None):
     p.add_argument("--size", type=int, default=1024, metavar="PIXELS",
                    help=f"side of the square picture, {MIN_SIZE} to {MAX_SIZE} (default 1024)")
     p.add_argument("--background", default="#e8e8e8", metavar="COLOR",
-                   help="a color name or #rrggbb (default #e8e8e8)")
+                   help="a color name, or \"#rrggbb\" in quotes (default \"#e8e8e8\")")
     p.add_argument("--data", action="append", metavar="PLACE",
                    help="a folder or .ba2 archive to search; repeat it, the first given wins (default: the game's "
                         "Data folder)")

@@ -20,7 +20,8 @@ General (GNRL) and texture (DX10) archives, versions 1, 2, 3, 7 and 8; zlib, or 
 archive says so (LZ4 needs `python -m pip install lz4==4.4.5`). Textures come out as .dds files with a
 rebuilt DX10 header. diff compares the unpacked content, so the same file stored with different compression
 counts as the same.
-Exit codes: 0 OK (diff: identical), 1 diff found differences, 2 bad arguments or an unreadable archive.
+Exit codes: 0 OK (diff: identical), 1 diff found differences, 2 bad arguments or an unreadable archive,
+or output that was closed before all of it was printed, as `| head -5` does.
 It only reads archives. It writes only into the output folder you give `extract`.
 """
 import argparse
@@ -32,7 +33,7 @@ import sys
 import tempfile
 import zlib
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 DEFAULT_MAX_MB = 1024
 LOG = None  # a file object when --verbose or --log is on
 _MAX_SIZE = DEFAULT_MAX_MB * 1024 * 1024
@@ -667,7 +668,7 @@ def main(argv=None):
     p = _Parser(prog="ba2_extract.py", description="List, extract and compare files in BA2 archives. "
                 "Options go after the command name.",
                 epilog="Exit codes: 0 OK (diff: identical), 1 diff found differences, 2 error (extract: also when entries that are "
-                       "damaged, over --max-size or couldn't be written were skipped; the others were still extracted).")
+                       "damaged, over --max-size or couldn't be written were skipped; the others were still extracted), or output closed early.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = p.add_subparsers(dest="cmd", metavar="command", parser_class=_Parser)
     s = sub.add_parser("list", parents=[common], help="list stored paths that contain the text")
