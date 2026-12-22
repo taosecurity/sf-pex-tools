@@ -126,8 +126,10 @@ test skips on Windows.
 
   Known limits of `--against`: a script's own trace function counts as a call (only `Debug.Trace` is left out); a
   function called inside a trace line shows as an added or removed call, but a property read there
-  doesn't, even if it has its own `Get` function; a value that nothing uses doesn't show, such as a local variable
-  that is set but never read; when only one side was optimized,
+  doesn't, even if it has its own `Get` function; a loop added only to write trace lines shows as a change;
+  a value that nothing uses doesn't show, such as a local variable
+  that is set but never read, or a trace text built up in a variable when the trace line itself reads the same;
+  when only one side was optimized,
   `x = !(a == b)`, `x = a && x` and plain values worked out beforehand (`2 + 3`, `"a" + 5`, `2.7 as Int`,
   `SetName(7)` stored as `SetName("7")`) can show as changed; an `If` with nothing in it is left out, so a
   change to its condition isn't shown. `--calls` and `--against` can't be used together.
@@ -178,7 +180,7 @@ test skips on Windows.
 - **Exit codes:** `pex_compare.py`: 0 all equivalent, 1 differences, 2 unreadable, a `DUPLICATE` name, or bad
   arguments. `summary`: 0 everything was read, 2 otherwise. `summary --against`: 0 nothing changed or only
   `Debug.Trace` calls, 1 a changed or new script, 2 unreadable or duplicate (scripts only in the original don't
-  change it).
+  change it, unless one can't be read: it is listed as `unreadable`).
   `ba2_extract.py`: 0 OK (`diff`: identical), 1 `diff` found differences, 2 unreadable archive (`extract`:
   some entries were damaged, over `--max-size` or couldn't be written (`skipped (can't write it here ...)`)
   and were skipped, the rest were extracted; `diff`: also a

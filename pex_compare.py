@@ -726,12 +726,15 @@ def _add_calls(objects, with_text, others=()):
     gets one spelling. A call to something its script inherits is listed under the script that has it, as far as the
     scripts read here show that; "own" means one of them has it. `others` are scripts to look things up in, for any
     script `objects` doesn't have."""
-    known, functions = {}, {}
+    known, functions = {}, collections.defaultdict(set)
     spellings = collections.defaultdict(collections.Counter)
-    for o in [*objects, *others]:
-        if known.setdefault(o["name"].lower(), o) is o:
-            functions[o["name"].lower()] = {f["name"].lower() for f in o["functions"]}
-            spellings[o["name"].lower()][o["name"]] += 1
+    for n, o in enumerate([*objects, *others]):
+        name = o["name"].lower()
+        first = known.setdefault(name, o) is o
+        if first or n < len(objects):  # `objects` can hold two versions of a script, such as the options of a download
+            functions[name].update(f["name"].lower() for f in o["functions"])
+        if first:
+            spellings[name][o["name"]] += 1
     for o in objects:
         parents = _lineage(o["extends"], known)[0]
         inherited = [v for parent in reversed(parents) for v in parent["variables"]]
@@ -911,6 +914,10 @@ def _show_matches(found, wanted, result, first, as_json):
 # ---------------------------------------------------------------- what changed from another version
 RUNS_CODE = {"callmethod", "callstatic", "callparent", "try_lock_guards"}  # kept even when only a trace used the result
 JUMPS = {"jmp": 0, "jmpt": 1, "jmpf": 1}  # which argument says how far
+# Which arguments name a function, property, struct member, script or guard. A local variable can have the same name.
+NAMES_AT = {"callmethod": (0,), "callparent": (0,), "callstatic": (0, 1), "propget": (0,), "propset": (0,), "is": (2,),
+            "struct_get": (2,), "struct_set": (1,)}
+GUARDS_FROM = {"lock_guards": 0, "unlock_guards": 0, "try_lock_guards": 1}  # every argument from this one on
 
 
 def _is_trace(op, args):
@@ -919,6 +926,12 @@ def _is_trace(op, args):
 
 def _temporary(typed):
     return typed[0] == "ident" and _is_temporary(typed[1])
+
+
+def _names_marked(op, args):
+    """The arguments of an instruction, with "name" as the kind of each one that isn't a variable or a value."""
+    first = GUARDS_FROM.get(op, len(args))
+    return [("name", v) if n >= first or n in NAMES_AT.get(op, ()) else (kind, v) for n, (kind, v) in enumerate(args)]
 
 
 def _result_at(op):
@@ -942,14 +955,14 @@ def _constant(op, args, type_name):
 
 def _settled(fn):
     """A function's instructions without what doesn't matter for comparing. Left out with its Debug.Trace calls is what
-    nothing uses once they are gone: the instructions that only built their text, also in a named local variable, and a
-    test with nothing left to skip.
+    nothing uses once they are gone: the instructions that only built their text, also in a named local variable or a
+    parameter, and a test with nothing left to skip.
     A function called inside a trace line stays, because it runs.
     The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two most common
     savings are made here for every script: a result goes straight to its variable, not through a temporary one (_joined
     does that for a && b), and a plain value is converted beforehand (1.0, not 1 turned into a Float). The README's
     known limits name the savings that still show."""
-    code = [(op, list(args)) for op, args in fn["code"]]
+    code = [(op, _names_marked(op, args)) for op, args in fn["code"]]
     types = {n: ty.lower() for n, ty in fn["locals"]}
     targets = {}  # number of a jump -> number of the instruction it goes to
     for i, (op, args) in enumerate(code):
@@ -974,6 +987,7 @@ def _settled(fn):
                 values[args[at][1]] = (value, i)
 
     kept = [not _is_trace(op, args) for op, args in code]
+    named = [n for n, _ in fn["params"] + fn["locals"] if not _is_temporary(n)]
 
     def places():
         """For each instruction, and the end: its number among those kept."""
@@ -1006,7 +1020,7 @@ def _settled(fn):
     before = None
     while before != sum(kept):
         before = sum(kept)
-        for local in (None, *(n for n in types if not _is_temporary(n))):
+        for local in (None, *named):
             left, used, calls = without_unused(local)
             if local not in used:  # nothing but its own next value was made from it
                 kept = left
@@ -1135,14 +1149,14 @@ def _changed_calls(old, new):
     more often"""
     sides = []
     for fn in (old, new):
-        calls = {}  # the call as text, in lower case -> [the call, count]
+        calls = {}  # (the call as text, the script that has the function), in lower case -> [the call, count]
         for c in fn["calls"] if fn else ():
-            calls.setdefault(c["text"].lower(), [c, 0])[1] += 1
+            calls.setdefault((c["text"].lower(), c["script"].lower()), [c, 0])[1] += 1
         sides.append(calls)
     rows = []
     for sign, mine, other in (("-", *sides), ("+", *reversed(sides))):
-        for text, (call, count) in mine.items():
-            more = count - other.get(text, (None, 0))[1]
+        for key, (call, count) in mine.items():
+            more = count - other.get(key, (None, 0))[1]
             if more > 0:
                 rows.append((sign, call, more))
     return rows
@@ -1214,9 +1228,12 @@ def summary_against(path, original, as_json):
             r["functions"], r["only_traces"] = _changed_functions(was["objects"][0], s["objects"][0])
             r["status"] = "changed" if r["parts"] or r["functions"] else "only-traces" if r["only_traces"] else "same"
         log(f"compared {s['script']}: {r['status']}")
+    only_old = [old[k] for k in old if k not in new]
+    # One that can't be read may be the original of a script that looks new, so it is named too.
+    results += [s for s in only_old if s["status"] == "unreadable"]
+    only_old = [s["script"] for s in only_old if s["status"] != "unreadable"]
     counts = collections.Counter(r["status"] for r in results)
     status = 2 if counts["unreadable"] + counts["duplicate"] else 1 if counts["changed"] + counts["new"] else 0
-    only_old = [old[k]["script"] for k in old if k not in new]
     if as_json:
         for r in results:
             if "parts" in r:

@@ -371,6 +371,14 @@ SfPexToolsTest/PexDoor.pex
     debug.ExecuteConsole("prid " + GetFormID())  [debug.ExecuteConsole]
 """)
 
+    def test_two_versions_of_a_script_each_know_their_own_functions(self):
+        """The options of a download. Only the second version has Again, and calls it."""
+        for option, version in (("A", "details"), ("B", "details-changed")):
+            shutil.copytree(os.path.join(PEX, version), os.path.join(self.tmp, "mod", option))
+        code, out, _ = run(pc.main, "summary", os.path.join(self.tmp, "mod"), "--calls", "Again", "--json")
+        self.assertEqual((code, [(c["script"], c["own"]) for m in json.loads(out)["matches"] for c in m["calls"]]),
+                         (0, [("SfPexToolsTest:Lamp", True)]))
+
     def test_calls_names_the_same_function_on_other_types(self):
         """Form has GetFormID and ObjectReference inherits it, which only the game's scripts show."""
         code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "Form.GetFormID,quest.SetStage")
@@ -553,7 +561,8 @@ CHANGED: PexDoorBase.pex
         the same in both: Look keeps a result that nothing reads, Flash passes whole numbers as Floats
         next to conditions (a && b), also in a loop, Check has
         a = a && b, and Count declares `Int i` twice, which the compiler numbers after Again's. Announce builds its
-        trace text up in a variable."""
+        trace text up in a variable, Dim in one that is called the same as a struct member, and Report in a parameter
+        (which counts as the same, because its trace line reads the same). Begin calls the Start of another type."""
         new, old = (os.path.join(PEX, name) for name in ("details-changed", "details"))
         code, out, err = run(pc.main, "summary", new, "--against", old)
         self.assertEqual((code, err), (1, ""))
@@ -566,14 +575,19 @@ CHANGED: SfPexToolsTest/Lamp.pex
   - state Done
   added function Again(Int aiCount)
     + SetScale(I)  [ObjectReference.SetScale]  x2
+  changed function Begin(form akForm)
+    - akForm.Start()  [quest.Start]
+    + akForm.Start()  [scene.Start]
   changed function Forget(ObjectReference akRef)
     - akRef.MoveTo(tempRef, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
     + akRef.MoveTo(tempLast, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
   changed function Remember(ObjectReference akRef)
     the same calls: a value, a condition or the order changed
+  added function Repeat()
+    + Again(2)  [SfPexToolsTest:Lamp.Again]
   changed function Int Twice(Int aiCount)  global
     was function Int Twice(Int aiCount)
-  1 function changed only in Debug.Trace calls
+  2 functions changed only in Debug.Trace calls
 """)
         doc = json.loads(run(pc.main, "summary", new, "--against", old, "--json")[1])
         self.assertEqual([f["name"] for f in doc["scripts"][0]["functions"] if f["global"]], ["Twice"])
@@ -602,6 +616,19 @@ CHANGED: SfPexToolsTest/Lamp.pex
         code, out, _ = run(pc.main, "summary", self.door(self.NEW), "--against", cut)
         self.assertEqual(code, 2)
         self.assertTrue(out.startswith("1 script: 1 unreadable\n\nUNREADABLE: PexDoor.pex  (" + cut), out)
+
+    def test_a_damaged_original_that_matches_no_script_is_named(self):
+        """It has only its path to go by, so the script it belongs to looks new."""
+        old = os.path.join(self.tmp, "old")
+        shutil.copytree(self.OLD, old)
+        os.remove(self.door(old))
+        cut = self.write(os.path.join("old", "backup.pex"), read(self.door(self.OLD))[:700])
+        code, out, _ = run(pc.main, "summary", self.NEW, "--against", old)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("4 scripts: 2 new, 1 changed only in Debug.Trace calls, 1 unreadable\n"), out)
+        self.assertIn(f"UNREADABLE: backup.pex  ({cut}", out)
+        doc = json.loads(run(pc.main, "summary", self.NEW, "--against", old, "--json")[1])
+        self.assertEqual((doc["exit_code"], doc["only_in_original"]), (2, []))
 
     def test_a_folder_against_one_script_is_refused(self):
         code, out, err = run(pc.main, "summary", self.NEW, "--against", self.door(self.OLD))
