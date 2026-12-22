@@ -389,7 +389,7 @@ For a model of the game or of a mod, give its stored name, and say where to look
 python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2"
 ```
 
-- Without `--data`, the game's `Data` folder is searched. A mod's model often uses the game's mesh files too, so
+- Without `--data`, the game's `Data` folder is searched. A mod's model can use the game's mesh files too, so
   give both: the mod's folder or archive first, then the game's `Data` folder.
 - A `.nif` file on disk inside a `meshes` folder also finds the files in the folder above `meshes`.
 - Loose files beat archives. Among the archives of one folder, the one whose name sorts last wins.
