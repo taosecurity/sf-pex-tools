@@ -1436,6 +1436,15 @@ class ModelPictures(Temp):
         only = self.model([nw.node([1]), nw.geometry(shader=2), nw.shader(0)], strings)
         self.refused("decals or glass", only, os.path.join(self.tmp, "n.png"), "--data", self.tmp)
 
+    def test_opaque_glass_and_fiberglass_are_drawn(self):
+        blocks = [nw.node([1, 2, 3]), nw.geometry(shader=4), nw.geometry(shader=5), nw.geometry(shader=6),
+                  nw.shader(0), nw.shader(1), nw.shader(2)]
+        strings = ["mats\\glass\\GlassCleanOpaqueDark01.mat", "mats\\PlasticFiberGlass01.mat",
+                   "mats\\glass\\Clear01.mat"]
+        _, out = self.draw(self.model(blocks, strings))
+        self.assertIn("note: 1 decal or glass part(s) left out", out)
+        self.assertIn("2 part(s), 2 triangles", out)
+
     def test_skinned_note(self):
         _, out = self.draw(self.model([nw.node([1]), nw.geometry(skin=0)]))
         self.assertIn("without a skeleton", out)

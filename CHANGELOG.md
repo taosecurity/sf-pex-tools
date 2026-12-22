@@ -22,7 +22,7 @@ The bundled made-up table, three-quarter view and then all four views in one she
 
 - `model_render.py <model> <picture.png>` takes a `.nif` file, or a stored name that it looks up in loose files and `.ba2` archives (`--data`, or the game's Data folder).
 - `--view` picks three-quarter, front, side, top or all four; `--size` and `--background` set the picture.
-- It is a shape picture in one gray, without textures. Decal and glass parts, hidden objects and editor markers are not drawn. A model that keeps its geometry inside the `.nif` is refused.
+- It is a shape picture in one gray, without textures. Decals, see-through glass, hidden objects and editor markers are not drawn. A model that keeps its geometry inside the `.nif` is refused.
 - Drawing needs the optional packages `numpy==2.4.6` and `pillow==13.0.0`. The other two scripts still need nothing extra.
 - `ba2_extract.py list` is faster on large archives: listing one of 320,000 files took about 5 seconds instead of 10.
 

@@ -181,8 +181,8 @@ on Windows, and the picture tests skip without numpy and Pillow.
   For a mod's or the game's model, give the stored name (`meshes/...`) and name each place to search with `--data`
   (a folder or a `.ba2`; the first given wins). Without `--data` the game's Data folder is searched. A mod's model
   can use the game's mesh files, so give the mod first and then the game's Data folder. An existing picture is
-  refused without `--force`. It is a shape picture (one gray, no textures; decal, glass, hidden and editor marker
-  parts not drawn; skinned parts as stored), so don't judge colors or materials from it. The `size` in the result
+  refused without `--force`. It is a shape picture (one gray, no textures; decals, see-through glass, hidden
+  and editor marker parts not drawn; skinned parts as stored), so don't judge colors or materials from it. The `size` in the result
   line is the drawn parts' box in metres.
 
 - Troubleshoot: add `--verbose` (log on stderr) or `--log sf-pex-tools.log` (append the log to a file) after the

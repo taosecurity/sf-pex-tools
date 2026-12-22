@@ -395,9 +395,10 @@ python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2
 - Loose files beat archives. Among the archives of one folder, the one whose name sorts last wins.
 - A search through all the game's archives took about 10 seconds for one model on the author's PC.
 - "front" is the side that faces +Y, the way actors face. Some furniture faces the other way.
-- It is a shape picture, not a game screenshot: one gray, no textures. Parts whose material path contains `decal`
-  or `glass` are left out and counted. Hidden objects and editor markers are not drawn. Skinned parts (clothing,
-  bodies) are drawn as stored, without a skeleton.
+- It is a shape picture, not a game screenshot: one gray, no textures. Decals and see-through glass are left out
+  and counted, told by the material's name: a path with `decal`, or with `glass` but neither `opaque` nor
+  `fiberglass`. Hidden objects and editor markers are not drawn. Skinned parts (clothing, bodies) are drawn as
+  stored, without a skeleton.
 - It reads Starfield models with their geometry in `.mesh` files. A model that keeps its geometry inside the
   `.nif` is refused.
 - An existing picture is kept unless you add `--force`. `--size` (64 to 4096, default 1024) and `--background` (a

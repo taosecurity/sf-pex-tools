@@ -17,8 +17,9 @@ Options: --view three-quarter (default), front, side, top, or all (the four in o
 existing picture); --verbose (log to stderr); --log <file> (log to a file).
 "front" is the side that faces +Y, the way actors face.
 
-It is a shape picture, not a game screenshot: one gray, no textures. Parts whose material path contains
-decal or glass are left out and counted. Skipped: hidden objects, editor markers (anything with EditorMarker
+It is a shape picture, not a game screenshot: one gray, no textures. Decals and see-through glass are left out
+and counted, told by the material's name: a path with decal, or with glass but neither opaque nor fiberglass.
+Skipped: hidden objects, editor markers (anything with EditorMarker
 in its name), and every child of a switch node but the active one. Skinned parts are drawn as stored (no
 skeleton). Starfield models only, with their geometry in .mesh files.
 
@@ -479,6 +480,12 @@ def draw(parts, view, size, background):
     return sheet
 
 
+def _left_out(material):
+    """A decal or see-through glass, by the material's name. The game also has opaque glass, and fiberglass."""
+    name = material.lower()
+    return "decal" in name or ("glass" in name.replace("fiberglass", "") and "opaque" not in name)
+
+
 def _render(args):
     _np, _image, ImageColor, _draw, _font = _imaging()      # before any reading, so the message comes at once
     out = os.path.abspath(args.picture)
@@ -499,7 +506,7 @@ def _render(args):
     for part in parts:
         log(f"{len(part.triangles)} triangles, material {part.material or '(none)'}"
             + (", skinned" if part.skinned else ""))
-    solid = [p for p in parts if "decal" not in p.material.lower() and "glass" not in p.material.lower()]
+    solid = [p for p in parts if not _left_out(p.material)]
     drawn = [p for p in solid if p.triangles]
     if not drawn:
         raise ModelError(f"{label}: all its parts are decals or glass, which are not drawn")
