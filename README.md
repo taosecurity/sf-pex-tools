@@ -531,7 +531,8 @@ Archives and scripts from other people are read with care:
   [Champollion](https://github.com/Orvid/Champollion).
 - A `.pex` file doesn't store a parameter's default value, a custom event's name, or `Private`, `Protected`,
   `DebugOnly` or `BetaOnly` on a function, so `compare` says `same` for a script when only these changed in its
-  source. A script that calls the function and leaves the argument out does show the new default value.
+  source. A script that calls the function and leaves the argument out does show the new default value, also when
+  the function is its own.
 - `compare` takes one script and another script, or two collections of scripts. To compare a single script from
   an archive, extract it first. (`summary --against` can take one `.pex` against an archive.)
 - It doesn't pack archives. Use the Creation Kit's Archive2, or [BSArch](https://github.com/sableeyed/BSArch).
