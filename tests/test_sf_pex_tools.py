@@ -710,6 +710,41 @@ CHANGED: SfPexToolsTest/Lamp.pex
                 self.assertTrue(out.startswith(f"{count + 1} scripts: 1 the same, {count} unreadable"), out)
                 self.assertEqual(out.count("\nUNREADABLE: SfPexToolsTest/PexDoor.pex  ("), count, out)
 
+    def test_a_script_in_which_two_names_are_the_same_is_refused(self):
+        """One of the two could hide a change in the other. The compiler never makes such a script."""
+        base, door = (os.path.join(self.OLD, "SfPexToolsTest", f"{n}.pex") for n in ("PexDoorBase", "PexDoor"))
+        lamp, window = fixture_pex("details", "Lamp"), os.path.join(self.NEW, "SfPexToolsTest", "Window.pex")
+        for path, changes, what in ((base, {"CleanUp": "note"}, "functions called note"),
+                                    (base, {"Delay": "OpenStage"}, "properties called OpenStage"),
+                                    (base, {"::Delay_var": "::Marker_var"}, "variables called ::Marker_var")):
+            with self.subTest(what=what):
+                bad = self.write("bad.pex", with_strings(read(path), changes))
+                error = f"({bad}: it has two {what}, which the compiler never makes, so a change could be hidden; " \
+                        "use compare, which compares every instruction)"
+                for new, old in ((bad, path), (path, bad)):
+                    code, out, err = run(pc.main, "summary", new, "--against", old)
+                    self.assertEqual((code, err), (2, ""))
+                    self.assertEqual(out, f"1 script: 1 unreadable\n\nUNREADABLE: {os.path.basename(new)}  {error}\n")
+                self.assertEqual(run(pc.main, "summary", bad)[0], 0)
+        for path in (base, door, lamp, window):  # none of these has a doubled name, though one name has several uses
+            self.assertEqual(run(pc.main, "summary", path, "--against", path)[0], 0)
+
+    def test_which_names_clash(self):
+        """A name clashes only with another of its own kind in one place."""
+        def script(**parts):
+            empty = {"properties": [], "variables": [], "members": [], "functions": []}
+            return empty | {k: [{"autovar": None, "state": "", "kind": "function"} | x for x in v] for k, v in parts.items()}
+
+        name = {"name": "Lock"}
+        fine = script(properties=[name | {"autovar": "::Lock_var"}], variables=[{"name": "::Lock_var"}, name],
+                      members=[{"name": "Visit.Lock"}, {"name": "Stay.Lock"}],
+                      functions=[name, name | {"state": "Busy"}, name | {"kind": "get"}, name | {"kind": "set"}])
+        self.assertIsNone(pc._doubled_name(fine))
+        for parts, what in (({"members": [{"name": "Visit.Lock"}, {"name": "visit.lock"}]}, "struct members called visit.lock"),
+                            ({"functions": [name, name | {"kind": "event"}]}, "functions called Lock"),
+                            ({"variables": [name, {"name": "::lock_var"}]}, "variables called ::lock_var")):
+            self.assertEqual(pc._doubled_name(script(**parts)), what)
+
     def test_a_folder_against_one_script_is_refused(self):
         code, out, err = run(pc.main, "summary", self.NEW, "--against", self.door(self.OLD))
         self.assertEqual((code, out), (2, ""))

@@ -684,9 +684,28 @@ def _heading(fn):
             + (f"  (state {fn['state']})" if fn["state"] else ""))
 
 
-def _read_scripts(path):
+def _doubled_name(obj):
+    """Two things of one kind in one place that have the same name, such as "functions called Note", or None. The
+    compiler never makes them, and `summary --against` looks things up by name, so one would hide the other."""
+    used = {p["autovar"] for p in obj["properties"]}  # a property X and a variable X are two things
+    for word, names in (("properties", [(p["name"], p["name"]) for p in obj["properties"]]),
+                        ("variables", [(v["name"] if v["name"] in used else _plain(v["name"]), v["name"])
+                                       for v in obj["variables"]]),
+                        ("struct members", [(m["name"], m["name"]) for m in obj["members"]]),
+                        ("functions", [(f"{f['state']}/{f['name']}", f["name"]) for f in obj["functions"]
+                                       if f["kind"] not in ("get", "set")])):  # those two belong to a property
+        seen = set()
+        for key, name in names:
+            if key.lower() in seen:
+                return f"{word} called {name}"
+            seen.add(key.lower())
+    return None
+
+
+def _read_scripts(path, by_name=False):
     """(every script in one place, in name order, by its match key; whether the place is one .pex file). Each script is
-    {"script", "status": "read", "objects"} or, with "error", "unreadable" or "duplicate"."""
+    {"script", "status": "read", "objects"} or, with "error", "unreadable" or "duplicate". With `by_name`, a script
+    with a _doubled_name is unreadable too."""
     src = Source(path)
     try:
         if not src.scripts:
@@ -703,6 +722,10 @@ def _read_scripts(path):
             objects = []
             try:
                 read_pex_bytes(loader(), label, objects)
+                doubled = by_name and next(filter(None, map(_doubled_name, objects)), None)
+                if doubled:
+                    raise PexError(f"{label}: it has two {doubled}, which the compiler never makes, so a change could be "
+                                   "hidden; use compare, which compares every instruction")
                 found[key] = {"script": shown, "status": "read", "objects": objects}
             except (PexError, ba2_extract.EntryError, OSError) as e:
                 found[key] = {"script": shown, "status": "unreadable", "error": str(e)}
@@ -1179,7 +1202,7 @@ def _by_script_name(found):
 
 def summary_against(path, original, as_json):
     """`summary --against`: what the scripts in `path` changed from the ones of the same name in `original`."""
-    (new, new_single), (old, old_single) = _read_scripts(path), _read_scripts(original)
+    (new, new_single), (old, old_single) = _read_scripts(path, True), _read_scripts(original, True)
     if new_single and old_single:
         old = dict(zip(new, old.values()))
     elif old_single:
