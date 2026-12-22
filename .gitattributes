@@ -2,3 +2,6 @@
 *.zip binary
 *.pex binary
 *.ba2 binary
+*.nif binary
+*.mesh binary
+*.png binary

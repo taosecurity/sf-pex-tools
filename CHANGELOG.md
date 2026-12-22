@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+### What's new
+
+A third script, `model_render.py`, draws a picture of a Starfield model: the shape of a `.nif` and its `.mesh` files as a shaded PNG, from loose files or `.ba2` archives.
+
+### Example
+
+The bundled made-up table, three-quarter view and then all four views in one sheet:
+
+    > python model_render.py tests/fixtures/model/meshes/made/table.nif table.png
+    note: 1 decal or glass part(s) left out
+    wrote table.png (1024 x 1024, view three-quarter): 6 part(s), 72 triangles, size 1.20 x 0.70 x 0.86 m
+
+    > python model_render.py tests/fixtures/model/meshes/made/table.nif sheet.png --view all --size 640
+    note: 1 decal or glass part(s) left out
+    wrote sheet.png (640 x 640, view all): 6 part(s), 72 triangles, size 1.20 x 0.70 x 0.86 m
+
+### Changes
+
+- `model_render.py <model> <picture.png>` takes a `.nif` file, or a stored name that it looks up in loose files and `.ba2` archives (`--data`, or the game's Data folder).
+- `--view` picks three-quarter, front, side, top or all four; `--size` and `--background` set the picture.
+- It is a shape picture in one gray, without textures. Decal and glass parts, hidden objects and editor markers are not drawn. A model that keeps its geometry inside the `.nif` is refused.
+- Drawing needs the optional packages `numpy==2.4.6` and `pillow==13.0.0`. The other two scripts still need nothing extra.
+- `ba2_extract.py list` is faster on large archives: listing one of 320,000 files took about 5 seconds instead of 10.
+
 ## 0.3.0 (2026-12-22)
 
 ### What's new

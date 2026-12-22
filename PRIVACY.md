@@ -11,14 +11,16 @@ sf-pex-tools runs on your own computer, offline. It collects no data and sends n
 
 ## What it reads
 
-- the scripts, folders and archives you name on the command line;
-- to find the game's Data folder when you give an archive by bare name without `--data`: Steam's location from the
+- the scripts, models, folders and archives you name on the command line;
+- for a model, the mesh files it names, from the folders and archives `model_render.py` searches;
+- to find the game's Data folder when you give an archive by bare name, or draw a model, without `--data`: Steam's location from the
   Windows registry (`SteamPath`, `InstallPath`), Steam's `libraryfolders.vdf`, and whether
   `<drive>:\XboxGames\Starfield\Content\Data` exists on each drive.
 
 ## What it writes
 
 - `extract` writes the files you ask for into the output folder you name.
+- `model_render.py` writes the picture you name.
 - `--log <file>` adds a troubleshooting log to the end of that file.
 
 Nothing else.
@@ -26,7 +28,7 @@ Nothing else.
 ## What the output contains
 
 The output shows the paths of the files you named, the paths stored in archives, and the names and text in the
-scripts. A log also shows the Data folders it found, which include your Steam library paths. Read a log before you
+scripts, and a picture shows the shape of a model. A log also shows the Data folders it found, which include your Steam library paths. Read a log before you
 post it.
 
 ## Downloading it

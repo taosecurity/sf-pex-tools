@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
 #
-# Runs the tests on Windows and Linux, with and without the optional packages (lz4; numpy and Pillow). On a version tag (v0.3.0),
+# Runs the tests on Windows and Linux, with and without the optional packages (lz4; numpy and Pillow). On a version tag (v0.4.0),
 # builds the release zip with its SHA-256 checksum and publishes a GitHub release with both files.
 name: tests
 

@@ -1500,6 +1500,22 @@ class ModelPictures(Temp):
         self.assertIn("material (none)", text)
 
 
+class Release(unittest.TestCase):
+    def test_the_build_refuses_a_script_with_another_version(self):
+        br = load("build_release", os.path.join(ROOT, "build_release.py"))
+        for other in ("ba2_extract.py", "model_render.py"):
+            with mock.patch.object(br, "script_version", lambda name: "9" if name == other else "1"), \
+                    mock.patch.object(sys, "argv", ["build_release.py", "--allow-dirty"]), \
+                    self.assertRaises(SystemExit) as caught:
+                br.main()
+            self.assertIn(other, str(caught.exception.code))
+
+    def test_the_bundled_model_is_what_its_writer_makes(self):
+        maker = load("make_model", os.path.join(ROOT, "tests", "fixtures", "make_model.py"))
+        for name, data in maker.files().items():
+            self.assertEqual(read(os.path.join(ROOT, "tests", "fixtures", "model", *name.split("/"))), data, name)
+
+
 class CommandLine(unittest.TestCase):
     def test_isolated_mode_finds_its_sibling(self):
         """python -I leaves the script's folder off sys.path; pex_compare must still load ba2_extract."""

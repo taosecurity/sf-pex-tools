@@ -15,6 +15,8 @@ Everything here was made for the tests. Nothing comes from the game.
   `pex/array-type` is its compilation.
 - `src/details` and `src/details-changed` hold two versions of `Lamp`, a made-up script, that differ in small ways.
   `pex/details` is compiled with `-optimize` and `pex/details-changed` without.
+- `model` holds a made-up model, a table with a mug and a label (`meshes/made/table.nif` and its `.mesh` files), for
+  `model_render.py`. `make_model.py` writes it, and a test checks that the files match.
 - `a1.ba2` and `b.ba2` are `pex/a1` and `pex/b` packed with Archive2 (general archive, version 2).
 
 They were made on 2026-11-18 (`Window` and the `array-type` set on 2026-12-21, the rest

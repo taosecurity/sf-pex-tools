@@ -17,7 +17,7 @@ Options: --view three-quarter (default), front, side, top, or all (the four in o
 existing picture); --verbose (log to stderr); --log <file> (log to a file).
 "front" is the side that faces +Y, the way actors face.
 
-It is a shape picture, not a game screenshot: one grey, no textures. Parts whose material path contains
+It is a shape picture, not a game screenshot: one gray, no textures. Parts whose material path contains
 decal or glass are left out and counted. Skipped: hidden objects, editor markers (anything with EditorMarker
 in its name), and every child of a switch node but the active one. Skinned parts are drawn as stored (no
 skeleton). Starfield models only, with their geometry in .mesh files.
@@ -26,6 +26,7 @@ Drawing needs two packages:  python -m pip install numpy==2.4.6 pillow==13.0.0
 Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that can't be read. It writes only the
 picture (and the --log file).
 """
+import argparse
 import importlib.util
 import io
 import math
@@ -49,7 +50,7 @@ name_key = ba2_extract.name_key
 say = ba2_extract.say
 log = ba2_extract.log
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 MAX_FILE = 64 * 1024 * 1024       # one .nif or .mesh
 MAX_TRIANGLES = 2_000_000         # one model
@@ -520,7 +521,11 @@ def _render(args):
 
 def main(argv=None):
     p = ba2_extract._Parser(prog="model_render.py", description="Draw a picture of a Starfield model.",
-                            epilog="Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that "
+                            formatter_class=argparse.RawDescriptionHelpFormatter,
+                            epilog="example:\n"
+                                   "  python model_render.py tests/fixtures/model/meshes/made/table.nif table.png\n\n"
+                                   "Needs: python -m pip install numpy==2.4.6 pillow==13.0.0\n"
+                                   "Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that "
                                    "can't be read.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     p.add_argument("model", help="a .nif file, or a stored name such as meshes\\folder\\thing.nif")

@@ -1,13 +1,16 @@
 # sf-pex-tools
 
 sf-pex-tools tells Starfield (and Fallout 4) mod authors whether a rebuild of their mod changed its scripts, what
-a mod's scripts do and what they changed from the game's, and lets them look inside `.ba2` archives. It has two small command-line tools:
+a mod's scripts do and what they changed from the game's, lets them look inside `.ba2` archives, and draws a
+picture of a model. It has three small command-line tools:
 
 - **pex_compare.py** tells you whether two compiled Papyrus scripts (`.pex`) do the same thing, even when
   their bytes differ. Use it to check that a rebuild of your mod changed only what you meant to change. It also
   summarizes what scripts do, and what they changed from the originals.
 - **ba2_extract.py** lists, extracts and compares the files inside `.ba2` archives. You can take out one
   file instead of unpacking a whole archive, and see what changed between two versions of a mod.
+- **model_render.py** draws the shape of a Starfield model as a PNG, so you can see what a `.nif` is without
+  opening the Creation Kit or a 3D program.
 
 Download the latest zip from [Releases](https://github.com/taosecurity/sf-pex-tools/releases), unzip it, open a
 Command Prompt in the folder (see [Install](#install)) and try it on the bundled test scripts:
@@ -61,10 +64,11 @@ because the added comment moved the lines down. Add `--ignore-debug`, and Beta s
 
 What the tools promise:
 
-- They need Python 3.11 or newer and nothing else. (LZ4-compressed archives also need the `lz4` package; see
-  [Install](#install).)
+- They need Python 3.11 or newer and nothing else, with two exceptions: LZ4-compressed archives need the `lz4`
+  package, and drawing a model needs `numpy` and `Pillow` (see [Install](#install)).
 - They work on Windows and Linux.
-- They only read your files. `extract` writes into the folder you name, and nothing else is written anywhere.
+- They only read your files. `extract` writes into the folder you name, `model_render.py` writes the picture you
+  name, and `--log` adds to the file you name. Nothing else is written.
 
 This tool was built with [Claude Code](https://claude.com/claude-code).
 
@@ -72,18 +76,19 @@ This tool was built with [Claude Code](https://claude.com/claude-code).
 
 1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the
    installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type
-   `python --version`. It should print a version number. (The tools themselves need only Python 3.11 or newer.)
-2. Download `sf-pex-tools-0.3.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
-   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.3.0.zip SHA256` (on Linux,
-   `sha256sum -c sf-pex-tools-0.3.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
-3. Unzip it anywhere. Keep `pex_compare.py` and `ba2_extract.py` in the same folder, because `pex_compare.py`
-   uses `ba2_extract.py` to read archives.
+   `python --version`. It should print a version number.
+2. Download `sf-pex-tools-0.4.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
+   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.4.0.zip SHA256` (on Linux,
+   `sha256sum -c sf-pex-tools-0.4.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
+3. Unzip it anywhere. Keep the three scripts in the same folder, because `pex_compare.py` and `model_render.py`
+   use `ba2_extract.py` to read archives.
 4. Open the unzipped folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A
    Command Prompt window opens in that folder, ready for the commands in this README.
-5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.3.0`.
+5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.4.0`.
 6. Only if you'll read LZ4-compressed archives (the game's texture archives use LZ4; archives made by the
    Creation Kit's Archive2 for scripts use zlib): `python -m pip install lz4==4.4.5`. The tools tell you
    when an archive needs it.
+7. Only if you'll draw models with `model_render.py`: `python -m pip install numpy==2.4.6 pillow==13.0.0`.
 
 To check the install fully, run the tests: `python -I tests/test_sf_pex_tools.py`. They end with `OK`.
 
@@ -356,6 +361,49 @@ the archives to see whether its code changed.
 exit code. `summary` takes `--json` too, alone or with `--calls` or `--against`;
 [AGENTS.md](AGENTS.md) lists what each one holds.
 
+### See what a model looks like
+
+`model_render.py` draws the shape of a `.nif` model and the `.mesh` files it names. The zip holds a made-up model,
+a table with a mug and a label:
+
+```
+> python model_render.py tests/fixtures/model/meshes/made/table.nif table.png
+note: 1 decal or glass part(s) left out
+wrote table.png (1024 x 1024, view three-quarter): 6 part(s), 72 triangles, size 1.20 x 0.70 x 0.86 m
+```
+
+`--view front`, `side` or `top` picks another view, and `--view all` puts the four in one sheet:
+
+```
+> python model_render.py tests/fixtures/model/meshes/made/table.nif sheet.png --view all --size 640
+note: 1 decal or glass part(s) left out
+wrote sheet.png (640 x 640, view all): 6 part(s), 72 triangles, size 1.20 x 0.70 x 0.86 m
+```
+
+![The made-up table in four views: three-quarter, front, side and top](docs/table-views.png)
+
+For a model of the game or of a mod, give its stored name, and say where to look with `--data` (a folder or one
+`.ba2` archive; repeat it to search several, the first given wins):
+
+```
+python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2"
+```
+
+- Without `--data`, the game's `Data` folder is searched. A mod's model often uses the game's mesh files too, so
+  give both: the mod's folder or archive first, then the game's `Data` folder.
+- A `.nif` file on disk inside a `meshes` folder also finds the files in the folder above `meshes`.
+- Loose files beat archives. Among the archives of one folder, the one whose name sorts last wins.
+- A search through all the game's archives took about 10 seconds for one model on the author's PC.
+- "front" is the side that faces +Y, the way actors face. Some furniture faces the other way.
+- It is a shape picture, not a game screenshot: one gray, no textures. Parts whose material path contains `decal`
+  or `glass` are left out and counted. Hidden objects and editor markers are not drawn. Skinned parts (clothing,
+  bodies) are drawn as stored, without a skeleton.
+- It reads Starfield models with their geometry in `.mesh` files. A model that keeps its geometry inside the
+  `.nif` is refused.
+- An existing picture is kept unless you add `--force`. `--size` (64 to 4096, default 1024) and `--background` (a
+  color name or `#rrggbb`) change the picture.
+- Pictures of the game's models show Bethesda's work, so check its rules before you share one.
+
 ## Where your files are
 
 You can give an archive as a full path, or as a bare file name, which is looked up in the game's `Data` folder.
@@ -390,7 +438,8 @@ extract into a folder of your own, so that nothing you take out ends up loaded b
 
 ## Options
 
-Options go after the command name.
+For `pex_compare.py` and `ba2_extract.py`, options go after the command name. `model_render.py` has no
+commands.
 
 | Option | Commands | What it does |
 |---|---|---|
@@ -398,8 +447,11 @@ Options go after the command name.
 | `--json` | `compare`, `summary` | Print the result as JSON |
 | `--calls <names>` | `summary` | Show only the calls to these functions, with their arguments (`refs`: those that move, disable or delete references) |
 | `--against <original>` | `summary` | Show only what changed from the original scripts |
-| `--data <folder>` | `list`, `extract`, `diff` | Where to look up an archive given by bare name |
-| `--force` | `extract` | Replace files that are already in the output folder |
+| `--data <folder>` | `list`, `extract`, `diff`, `model_render.py` | Where to look up an archive given by bare name. `model_render.py`: a folder or `.ba2` archive to search for the model and its mesh files; can be repeated |
+| `--view <view>` | `model_render.py` | `three-quarter` (default), `front`, `side`, `top` or `all` |
+| `--size <pixels>` | `model_render.py` | Side of the square picture, 64 to 4096 (default 1024) |
+| `--background <color>` | `model_render.py` | A color name or `#rrggbb` (default `#e8e8e8`) |
+| `--force` | `extract`, `model_render.py` | Replace files that are already there |
 | `--max-size <MB>` | `extract`, `diff` | Largest single file to unpack (default 1024 MB) |
 | `--verbose` | all | Write a troubleshooting log to stderr |
 | `--log <file>` | all | Append the same log to a file |
@@ -413,12 +465,16 @@ Options go after the command name.
 | 1 | at least one script differs, or is only on one side (`summary --against`: a script changed or is new) | `diff` found new, removed or changed files |
 | 2 | a script or archive couldn't be read, a `DUPLICATE` name, or bad arguments | an archive couldn't be read (`extract`: some entries couldn't be unpacked or couldn't be written and were skipped, the rest were extracted; `diff`: also a name stored twice), or bad arguments |
 
+`model_render.py` exits with 0 when it wrote the picture, and 2 for bad arguments, a missing package or a model
+that can't be read.
+
 ## Logging
 
 When something goes wrong, run the same command again with `--verbose` (the log goes to the screen, on stderr) or
 `--log sf-pex-tools.log` (the log is added to the end of that file). The log records what was read: each archive's
 version, type, file count and compression, and each script's PEX version, string count, objects and functions. It
-also records what was decided for each file, and the full error if a run stopped. Errors name the file and say what
+also records what was decided for each file, and the full error if a run stopped. For a model it records where
+each mesh file was found and each part's material. Errors name the file and say what
 to do. Attach the log when you report a problem.
 
 ## What it reads
@@ -455,7 +511,8 @@ Archives and scripts from other people are read with care:
 
 `python -I tests/test_sf_pex_tools.py -v` runs the tests. They use only test scripts written for this project
 (`tests/fixtures/src`), compiled with the Creation Kit's compiler and packed with Archive2
-(`tests/fixtures/make_fixtures.py`), plus archives the tests build themselves. Nothing from the game is included.
+(`tests/fixtures/make_fixtures.py`), made-up models (`tests/nif_writer.py`, `tests/fixtures/make_model.py`), plus
+archives the tests build themselves. Nothing from the game is included.
 
 ## Found a mistake?
 
@@ -463,8 +520,9 @@ Open an issue: https://github.com/taosecurity/sf-pex-tools/issues. Changes are l
 
 ## Credits and license
 
-sf-pex-tools was made by Richard Bejtlich. It uses only Python's standard library, plus the optional
-[lz4](https://pypi.org/project/lz4/) package for LZ4-compressed archives. The PEX and BA2 formats are Bethesda's;
-the tools ship no game files.
+sf-pex-tools was made by Richard Bejtlich. It uses Python's standard library, plus the optional
+[lz4](https://pypi.org/project/lz4/) package for LZ4-compressed archives and, for drawing,
+[numpy](https://numpy.org/) and [Pillow](https://pypi.org/project/pillow/), which you install yourself. The PEX,
+BA2, NIF and mesh formats are Bethesda's and Gamebryo's; the tools ship no game files.
 
 sf-pex-tools is released under the MIT license (see [LICENSE](LICENSE)).
