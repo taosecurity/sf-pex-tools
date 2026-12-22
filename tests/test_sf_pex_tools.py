@@ -1725,14 +1725,13 @@ class ModelPictures(Temp):
 
     def test_a_damaged_archive_in_a_folder_says_how_to_get_past_it(self):
         nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
-        bad = self.write("data/Some - Main.ba2", b"")
         out_png = os.path.join(self.tmp, "p.png")
-        self.refused("Some - Main.ba2", nif, out_png, "--data", os.path.dirname(bad))
-        self.refused("Move it out of the folder, then run again.", nif, out_png, "--data", os.path.dirname(bad))
-        bad = self.write("game/Starfield - Meshes01.ba2", b"")
-        self.refused("(damaged or not a whole BA2). It has the name of one of the game's own archives, so "
-                     "verify the game files in Steam or the Xbox app, then run again.", nif, out_png, "--data",
-                     os.path.dirname(bad))
+        for n, name in enumerate(("Some - Main.ba2", "Starfield - Meshes01.ba2", "ShatteredSpace - Main01.ba2")):
+            bad = self.write(f"data{n}/{name}", b"")
+            self.refused(name, nif, out_png, "--data", os.path.dirname(bad))
+            self.refused("(damaged or not a whole BA2). If it belongs to the game or an official add-on, verify the game "
+                         "files in Steam or the Xbox app. If it is a mod's, move it out of the folder. Then run again.",
+                         nif, out_png, "--data", os.path.dirname(bad))
 
     def test_an_odd_size_sheet_is_the_size_asked(self):
         sheet, out = self.draw(self.model(), "--view", "all", "--size", "255")

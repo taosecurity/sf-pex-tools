@@ -361,10 +361,8 @@ class GameFiles:
         except ba2_extract.BA2Error as e:
             if path in self.places:                     # named with --data
                 raise
-            if os.path.basename(path).lower().startswith("starfield - "):
-                raise ModelError(f"{e}. It has the name of one of the game's own archives, so verify the game files in "
-                                 "Steam or the Xbox app, then run again.")
-            raise ModelError(f"{e}. Move it out of the folder, then run again.")
+            raise ModelError(f"{e}. If it belongs to the game or an official add-on, verify the game files in Steam or "
+                             "the Xbox app. If it is a mod's, move it out of the folder. Then run again.")
         kept = 0
         for e in archive.entries:
             if e["key"].startswith(("MESHES/", "GEOMETRIES/")) and e["key"] not in self._packed:

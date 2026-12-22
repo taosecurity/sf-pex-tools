@@ -37,7 +37,7 @@ The bundled made-up script with read-only properties (part of the output):
   - "The same calls" was said of long calls when only their shown part was the same.
 - `summary --calls refs` missed `InstantDock`, `InstantUndock`, `SnapIntoInteraction` and `TryToInstantDock` (0.3.0 and 0.4.0).
 - A pipe that closed early, as `| head -5` does, could end a run with `error: [Errno 22] Invalid argument` or a Python `Exception ignored` message (0.1.0 to 0.4.0). The run now ends without a message, except `extract` when it had to stop. The exit code is 2, so a script that checks the exit code of a tool in a pipe sees 2.
-- A damaged archive of the game's own made `model_render.py` advise moving it (0.4.0). It now says to verify the game files.
+- A damaged archive of the game's own made `model_render.py` advise moving it (0.4.0). The message now says to verify the game files if the archive belongs to the game or an official add-on, and to move it if it is a mod's.
 
 ### Also
 
