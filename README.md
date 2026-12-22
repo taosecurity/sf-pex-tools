@@ -138,8 +138,8 @@ same: sfpextoolstest/beta.pex
 ```
 
 Either side can be a `.ba2`, a folder (it searches every folder below it) or, for one script, a `.pex` file.
-Scripts are matched by their path below `Scripts/`, so a `.ba2` can be compared with your `Data\Scripts` folder or
-your build's output folder.
+Scripts are matched by their path below `Scripts/` or `Data/Scripts/`, so a `.ba2` can be compared with your
+`Data\Scripts` folder, a mod's folder or your build's output folder.
 
 If two files on one side match the same name (say `Scripts\MyMod\X.pex` and a loose `MyMod\X.pex`, or names that
 differ only in case), that name is reported as `DUPLICATE` and not compared, and the run ends with exit code 2. The
@@ -209,8 +209,8 @@ How to read it:
 ### What did my mod change in the game's scripts?
 
 `summary <mod> --against <original>` compares your scripts with the originals of the same name and shows only real
-changes: the properties, variables, struct members, guards and functions added (`+`), removed (`-`) or changed, and
-the calls each function gained or lost. `tests/fixtures/pex/summary-changed` is a changed copy of
+changes: the properties, variables, struct members, guards, states and functions added (`+`), removed (`-`) or
+changed, and the calls each function gained or lost. `tests/fixtures/pex/summary-changed` is a changed copy of
 `tests/fixtures/pex/summary`, with one more script:
 
 ```
@@ -218,6 +218,7 @@ the calls each function gained or lost. `tests/fixtures/pex/summary-changed` is 
 3 scripts: 1 changed, 1 new, 1 changed only in Debug.Trace calls
 
 CHANGED: SfPexToolsTest/PexDoor.pex
+  - state Locked
   + property globalvariable KeepOpen
   + struct member Int Visit.Count = 1
   + guard DoorGuard

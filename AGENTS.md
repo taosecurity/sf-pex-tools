@@ -100,7 +100,7 @@ test skips on Windows.
     `error`), `calls` (calls to functions the scripts don't have: `script`, `function`, `count`, `in_scripts`) and
     `scripts`: `{"script", "objects"}`, each object with `name`, `extends`, `properties` (`name`, `type`, `auto`,
     `default`, `const`), `variables` (`name`, `type`, `default`, `const`) and `functions` (`name`, `kind`, `state`,
-    `returns`, `params`, `native`, `calls` with `script`, `function`, `count`, `own`).
+    `returns`, `params`, `native`, `global`, `calls` with `script`, `function`, `count`, `own`).
   - With `--calls`: `problems` and `matches`, each with `in_script`, `in_function` and `calls` (`script`,
     `function`, `own`, `text`).
   - With `--against`: `against`, `only_in_original` and `scripts`: `{"script", "status"}` where status is

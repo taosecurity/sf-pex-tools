@@ -13,9 +13,12 @@ Everything here was made for the tests. Nothing comes from the game.
   `pex/summary-changed` is its compilation, and `pex/summary-changed-optimized` the same with `-optimize`.
 - `src/array-type` holds `Shelf`, a made-up script that tests which type an array has (`akThings is Form[]`).
   `pex/array-type` is its compilation.
+- `src/details` and `src/details-changed` hold two versions of `Lamp`, a made-up script, that differ in small ways.
+  `pex/details` is compiled with `-optimize` and `pex/details-changed` without.
 - `a1.ba2` and `b.ba2` are `pex/a1` and `pex/b` packed with Archive2 (general archive, version 2).
 
-They were made on 2026-11-18 (`Window` and the `array-type` set on 2026-12-21, the rest of the `summary` sets on 2026-12-22) with the Steam Creation Kit's `PapyrusCompiler.exe` (no `-release`, and
+They were made on 2026-11-18 (`Window` and the `array-type` set on 2026-12-21, the rest
+of the `summary` sets and the `details` sets on 2026-12-22) with the Steam Creation Kit's `PapyrusCompiler.exe` (no `-release`, and
 no `-optimize` except where named)
 and `Archive2.exe`, using `make_fixtures.py`:
 
@@ -37,6 +40,8 @@ fd67426d88afc48a00f7cf2114086c9f9b398e0cee036ff32c02e408763fb493  a1.ba2
 10c3af28f218ee0da292e2918ffabc7b91707709f08ed0368cf516bb1c1f71f6  pex/b/SfPexToolsTest/Alpha.pex
 547b66bb2754b80d720b06d81fe395eaae1bd50f3df27ba8a50dd0b9f2b2ebd1  pex/b/SfPexToolsTest/Beta.pex
 e2fe00de9af702403d0555e4984564f5ced96fa4dd94e9dc1ec7f02a7c746c1b  pex/array-type/SfPexToolsTest/Shelf.pex
+7b10bd8135110002f8c1a44cd44a495ec7315df843b27a64d71244fbe5af1e4d  pex/details/SfPexToolsTest/Lamp.pex
+28988f34f4eb608bc0d85e9a9b25b393cef1a67d25c153680730a9cb78cdbebc  pex/details-changed/SfPexToolsTest/Lamp.pex
 3aa5197cb8b069750851c54270093b501b8b353b3f7793e5b2779ef8f6e7fb73  pex/summary/SfPexToolsTest/PexDoor.pex
 40ae2a40d77a9f880c11ae09ec780ad2fe3450ede10194b9fb03c6169bdb865b  pex/summary/SfPexToolsTest/PexDoorBase.pex
 f07344888e757b3c3ae6098b1c7e25717516723b7c31d193606ab077ad024bc9  pex/summary-changed/SfPexToolsTest/PexDoor.pex

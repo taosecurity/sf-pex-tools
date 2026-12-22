@@ -446,6 +446,7 @@ class SummaryAgainst(Temp):
 3 scripts: 1 changed, 1 new, 1 changed only in Debug.Trace calls
 
 CHANGED: SfPexToolsTest/PexDoor.pex
+  - state Locked
   + property globalvariable KeepOpen
   + struct member Int Visit.Count = 1
   + guard DoorGuard
@@ -484,9 +485,7 @@ NEW: SfPexToolsTest/Window.pex
         pc.read_pex_bytes(read(self.door(self.OLD)), "old", old)
         new, old = (next(f for f in o[0]["functions"] if f["name"] == "OnLoad") for o in (new, old))
         self.assertGreater(len(new["code"]), len(old["code"]) + 10)
-        (new_code, new_traces), (old_code, old_traces) = pc._settled(new), pc._settled(old)
-        self.assertEqual((new_traces, old_traces), (2, 0))
-        self.assertEqual(pc._comparable(new | {"code": new_code}), pc._comparable(old | {"code": old_code}))
+        self.assertEqual(pc._comparable(new | {"code": pc._settled(new)}), pc._comparable(old | {"code": pc._settled(old)}))
 
     def test_a_script_changed_only_in_trace_calls_exits_0(self):
         new, old = (os.path.join(where, "SfPexToolsTest", "PexDoorBase.pex") for where in (self.NEW, self.OLD))
@@ -524,7 +523,7 @@ CHANGED: PexDoorBase.pex
             fn = next(f for f in objects[0]["functions"] if f["name"] == "Check")
 
             def comparable(code):
-                return pc._comparable(fn | {"code": pc._settled(fn | {"code": code})[0]})
+                return pc._comparable(fn | {"code": pc._settled(fn | {"code": code})})
 
             base, tried = comparable(fn["code"]), 0
             for i, (op, args) in enumerate(fn["code"]):
@@ -539,6 +538,49 @@ CHANGED: PexDoorBase.pex
                         tried += 1
                         self.assertNotEqual(comparable(fn["code"][:i] + [new] + fn["code"][i + 1:]), base)
             self.assertGreater(tried, 40)
+
+    def test_small_changes_that_are_easy_to_miss(self):
+        """The original is compiled with the optimizer and the changed copy without it. Flash is the same in both: it
+        passes whole numbers as Floats next to conditions (a && b), also in a loop."""
+        new, old = (os.path.join(PEX, name) for name in ("details-changed", "details"))
+        code, out, err = run(pc.main, "summary", new, "--against", old)
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(out, """\
+1 script: 1 changed
+
+CHANGED: SfPexToolsTest/Lamp.pex
+  - state Done
+  changed function Forget(ObjectReference akRef)
+    - akRef.MoveTo(tempRef, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
+    + akRef.MoveTo(tempLast, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
+  changed function Remember(ObjectReference akRef)
+    the same calls: a value, a condition or the order changed
+  changed function Int Twice(Int aiCount)  global
+    was function Int Twice(Int aiCount)
+  1 function changed only in Debug.Trace calls
+""")
+        doc = json.loads(run(pc.main, "summary", new, "--against", old, "--json")[1])
+        self.assertEqual([f["name"] for f in doc["scripts"][0]["functions"] if f["global"]], ["Twice"])
+
+    def test_a_property_called_temp_something_keeps_its_name(self):
+        """Its variable, ::tempRef_var, is not one of the compiler's own (::temp0)."""
+        old, new = (run(pc.main, "dump", fixture_pex(name, "Lamp"), "--ignore-debug")[1] for name in ("details", "details-changed"))
+        self.assertIn("assign ident:::tempRef_var, ident:akRef", old)
+        self.assertNotIn("assign ident:::tempRef_var, ident:akRef", new)
+        self.assertIn("assign ident:::tempLast_var, ident:akRef", new)
+        self.assertIn("callmethod ident:IsEnabled, ident:self, ident:::t", old)
+
+    def test_a_damaged_original_is_named(self):
+        cut = self.write("cut.pex", read(self.door(self.OLD))[:700])
+        code, out, err = run(pc.main, "summary", self.NEW, "--against", cut)
+        self.assertEqual((code, out), (2, ""))
+        self.assertTrue(err.startswith(f"error: {cut}: "), err)
+
+    def test_a_mod_folder_with_data_scripts(self):
+        mod = os.path.join(self.tmp, "mod")
+        shutil.copytree(self.OLD, os.path.join(mod, "Data", "Scripts"))
+        self.assertEqual(run(pc.main, "summary", mod, "--against", self.OLD)[:2], (0, "2 scripts: 2 the same\n"))
+        self.assertEqual(run(pc.main, "compare", mod, self.OLD)[0], 0)
 
     def test_spelling_is_not_a_change(self):
         data = read(self.door(self.OLD))
@@ -571,7 +613,8 @@ CHANGED: PexDoorBase.pex
         self.assertEqual((code, doc["exit_code"], doc["counts"], doc["only_in_original"]), (1, 1, {"changed": 1, "only-traces": 1, "new": 1}, []))
         door = doc["scripts"][0]
         self.assertEqual((door["status"], door["only_traces"]), ("changed", 1))
-        self.assertEqual(door["parts"][0], {"change": "added", "line": "property globalvariable KeepOpen"})
+        self.assertEqual(door["parts"][:2], [{"change": "removed", "line": "state Locked"},
+                                             {"change": "added", "line": "property globalvariable KeepOpen"}])
         timer = next(f for f in door["functions"] if f["name"] == "OnTimer")
         self.assertEqual((timer["change"], timer["old_heading"]), ("changed", "event OnTimer(Int aiTimerID)"))
         self.assertEqual(timer["calls"][0], {"change": "removed", "script": "quest", "function": "SetStage",
@@ -595,7 +638,7 @@ CHANGED: PexDoorBase.pex
     def test_an_instruction_that_does_nothing(self):
         fn = {"params": [], "locals": [("::temp0", "Int")],
               "code": [("iadd", [("ident", "::temp0"), ("int", 1), ("int", 2)]), ("nop", []), ("return", [("ident", "::temp0")])]}
-        self.assertEqual(pc._settled(fn), (fn["code"], 0))
+        self.assertEqual(pc._settled(fn), fn["code"])
 
     def test_bad_arguments(self):
         code, _, err = run(pc.main, "summary", self.NEW, "--against", self.OLD, "--calls", "refs")

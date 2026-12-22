@@ -12,7 +12,8 @@ It compiles src/v1 twice (pex/a1 and pex/a2: the same source, so the scripts are
 differ) and src/v2 once (pex/b: one changed constant in Alpha, one added comment in Beta), without -release,
 compiles src/summary once (pex/summary: two scripts for the `summary` tests, one the parent of the other) and
 src/summary-changed twice (pex/summary-changed, and pex/summary-changed-optimized with -optimize) and
-src/array-type once (pex/array-type),
+src/array-type once (pex/array-type), src/details once with -optimize (pex/details) and src/details-changed once
+(pex/details-changed),
 then packs pex/a1 into a1.ba2 and pex/b into b.ba2 with Archive2, and prints the SHA-256 of every file.
 """
 import argparse
@@ -68,6 +69,8 @@ def main():
         compile_set(a.tools, a.imports, os.path.join(HERE, "src", "summary-changed"), os.path.join(pex, name),
                     ("PexDoorBase", "PexDoor", "Window"), extra)
     compile_set(a.tools, a.imports, os.path.join(HERE, "src", "array-type"), os.path.join(pex, "array-type"), ("Shelf",))
+    for name, extra in (("details", ("-optimize",)), ("details-changed", ())):
+        compile_set(a.tools, a.imports, os.path.join(HERE, "src", name), os.path.join(pex, name), ("Lamp",), extra)
     pack(a.tools, os.path.join(pex, "a1"), os.path.join(HERE, "a1.ba2"))
     pack(a.tools, os.path.join(pex, "b"), os.path.join(HERE, "b.ba2"))
     for root, _, names in os.walk(HERE):

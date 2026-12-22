@@ -30,6 +30,7 @@ What a changed copy changed from the original (part of the output):
     3 scripts: 1 changed, 1 new, 1 changed only in Debug.Trace calls
 
     CHANGED: SfPexToolsTest/PexDoor.pex
+      - state Locked
       + property globalvariable KeepOpen
     ...
       changed event OnTimer(Int aiTimerID)
@@ -45,6 +46,8 @@ What a changed copy changed from the original (part of the output):
 - `--against ORIGINAL` shows only real changes, per function, and leaves out added, removed or changed `Debug.Trace` calls. It exits with code 0 when nothing but those changed, 1 for a changed or new script and 2 when a script can't be read or a name is a duplicate. The [README](README.md) lists its known limits.
 - `--json` works with all of these.
 - Fixed: a script that tests which type an array has (`akThings is Form[]`) was reported as `UNREADABLE` (`unknown value type 8`). Now `dump`, `compare` and `summary` read it.
+- Fixed: `compare` could call two scripts the same when one uses a different Auto property whose name starts with `temp` (`tempRef` instead of `tempLast`), and `dump` didn't show such a property's name in the code.
+- `compare` also matches the scripts of a folder that holds them in `Data\Scripts`.
 
 ## 0.2.0 (2026-12-17)
 

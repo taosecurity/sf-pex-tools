@@ -158,6 +158,11 @@ class Reader:
         raise PexError(f"{self.name}: unknown value type {t} at byte {self.p - 1}")
 
 
+def _is_temporary(name):
+    """Whether the compiler made this variable up (::temp12). ::tempRef_var is an Auto property called tempRef."""
+    return name.startswith("::temp") and name[6:].isdigit()
+
+
 def _listed(typed):
     """A typed value as the listing shows it."""
     kind, v = typed
@@ -189,17 +194,18 @@ def read_function(r, indent):
                 raise PexError(f"{r.name}: variadic count {n} is negative at byte {r.p} (damaged)")
             args += [r.typed() for _ in range(n)]
         code.append((name, args))
-    fn = {"returns": returns, "params": param_list, "locals": local_list, "native": bool(flags & 2), "code": code}
+    fn = {"returns": returns, "params": param_list, "locals": local_list, "native": bool(flags & 2),
+          "global": bool(flags & 1), "code": code}
     code = [(name, [_listed(a) for a in args]) for name, args in code]
     rename = {}
     for _, args in code:
         for a in args:
-            if a.startswith(IDENT + "::temp"):
+            if a.startswith(IDENT) and _is_temporary(a[len(IDENT):]):
                 temp = a[len(IDENT):]
                 if temp not in rename:
                     rename[temp] = f"::t{len(rename) + 1}"
     for lname, _ in sorted(local_list, key=lambda x: (x[1], x[0])):  # temps the code never uses
-        if lname.startswith("::temp") and lname not in rename:
+        if _is_temporary(lname) and lname not in rename:
             rename[lname] = f"::t{len(rename) + 1}"
     r.temps += len(rename)
     lines = [head] + params
@@ -283,7 +289,7 @@ def _read_into(data, name, out, objects):
         out.append(f"object {oname} extends {parent!r}")
         odoc, oconst, oflags, autostate = r.sref(), r.u8(), r.u32(), r.sref()
         out.append(f"  doc {odoc!r}  const {oconst}  userflags {oflags:#x}  autostate {autostate!r}")
-        obj.update({"flags": (oconst, oflags), "autostate": autostate, "members": [], "guards": []})
+        obj.update({"flags": (oconst, oflags), "autostate": autostate, "members": [], "guards": [], "states": []})
         structs = []
         for _ in range(r.u16()):
             sname = r.sref()
@@ -328,6 +334,7 @@ def _read_into(data, name, out, objects):
         states = []
         for _ in range(r.u16()):
             state = r.sref()
+            obj["states"].append(state)
             block = [f"  state {state!r}"]
             funcs = []
             for _ in range(r.u16()):
@@ -360,8 +367,10 @@ def listing(data, name, ignore_debug, with_info=False):
 
 # ---------------------------------------------------------------- where the scripts come from
 def _script_parts(rel):
-    """A script's path as parts (ba2_extract.name_parts), without a leading 'Scripts' folder."""
+    """A script's path as parts (ba2_extract.name_parts), without a leading 'Scripts' or 'Data/Scripts' folder."""
     parts = ba2_extract.name_parts(rel)
+    if len(parts) > 2 and [ba2_extract.name_key(p) for p in parts[:2]] == ["DATA", "SCRIPTS"]:
+        parts = parts[1:]
     if len(parts) > 1 and ba2_extract.name_key(parts[0]) == "SCRIPTS":
         parts = parts[1:]
     return parts
@@ -584,7 +593,7 @@ def _calls(obj, fn, with_text, inherited=()):
     waiting = {}  # (instruction number, temporary) -> (left side, "&&" or "||") of a condition that ends there
 
     def code(typed, inside=False):
-        if typed[0] == "ident" and typed[1].startswith("::temp"):
+        if _temporary(typed):
             text, compound = texts.get(typed[1], (f"<{types.get(typed[1].lower(), '?')}>", False))
             return f"({text})" if inside and compound else text
         return _literal(typed)
@@ -635,7 +644,7 @@ def _calls(obj, fn, with_text, inherited=()):
         if op in SETS_NOTHING:
             continue
         kind, name = args[RESULT_AT.get(op, 0)]
-        if kind != "ident" or not name.startswith("::temp"):
+        if not _temporary((kind, name)):
             continue
         if text is None:
             texts.pop(name, None)
@@ -658,7 +667,8 @@ def _heading(fn):
         if sender and name.lower().startswith(sender.lower() + "_"):
             name = f"{name[:len(sender)]}.{name[len(sender) + 1:]}"
     returns = "" if fn["returns"].lower() == "none" else fn["returns"] + " "
-    return (f"{fn['kind']} {returns}{name}({params})" + ("  native" if fn["native"] else "")
+    return (f"{fn['kind']} {returns}{name}({params})" + ("  global" if fn["global"] else "")
+            + ("  native" if fn["native"] else "")
             + (f"  (state {fn['state']})" if fn["state"] else ""))
 
 
@@ -843,7 +853,8 @@ def _json_object(obj):
 
 def _json_function(fn):
     return {"name": fn["name"], "kind": fn["kind"], "state": fn["state"], "returns": fn["returns"],
-            "params": [{"name": n, "type": ty} for n, ty in fn["params"]], "native": fn["native"]}
+            "params": [{"name": n, "type": ty} for n, ty in fn["params"]], "native": fn["native"],
+            "global": fn["global"]}
 
 
 def _show_matches(found, wanted, result, first, as_json):
@@ -887,7 +898,7 @@ def _is_trace(op, args):
 
 
 def _temporary(typed):
-    return typed[0] == "ident" and typed[1].startswith("::temp")
+    return typed[0] == "ident" and _is_temporary(typed[1])
 
 
 def _result_at(op):
@@ -910,9 +921,9 @@ def _constant(op, args, type_name):
 
 
 def _settled(fn):
-    """(a function's instructions without what doesn't matter for comparing, how many Debug.Trace calls that left out).
-    Left out with those calls is what nothing uses once they are gone: the instructions that only built their text, and
-    a test with nothing left to skip. A function called inside a trace line stays, because it runs.
+    """A function's instructions without what doesn't matter for comparing. Left out with its Debug.Trace calls is what
+    nothing uses once they are gone: the instructions that only built their text, and a test with nothing left to skip.
+    A function called inside a trace line stays, because it runs.
     The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two savings are made
     here for every script: a result goes straight to its variable, not through a temporary one (_joined does that for
     a && b), and a plain value is converted beforehand (1.0, not 1 turned into a Float)."""
@@ -923,22 +934,24 @@ def _settled(fn):
         if op in JUMPS and args[JUMPS[op]][0] == "int":
             targets[i] = min(max(i + args[JUMPS[op]][1], 0), len(code))
 
-    values, landings = {}, set(targets.values())  # temporary variable -> its plain value
+    came_from = {}  # number of an instruction -> the first jump to it, or -1 if a later one goes back to it (a loop)
+    for i, target in targets.items():
+        came_from[target] = min(came_from.get(target, i), i if i < target else -1)
+    values = {}  # temporary variable -> (its plain value, the number of the instruction that set it)
     for i, (op, args) in enumerate(code):
-        if i in landings:
-            values.clear()
+        if i in came_from:  # a jump to here skipped what was set after it
+            values = {name: v for name, v in values.items() if v[1] < came_from[i]}
         at = _result_at(op)
         for n, a in enumerate(args):
             if n != at and _temporary(a):
-                args[n] = values.get(a[1], a)
+                args[n] = values.get(a[1], (a,))[0]
         if at is not None and _temporary(args[at]):
             value = _constant(op, args, types.get(args[at][1])) if op in ("cast", "ineg", "fneg") else None
             values.pop(args[at][1], None)
             if value:
-                values[args[at][1]] = value
+                values[args[at][1]] = (value, i)
 
     kept = [not _is_trace(op, args) for op, args in code]
-    traces = kept.count(False)
 
     def places():
         """For each instruction, and the end: its number among those kept."""
@@ -991,7 +1004,7 @@ def _settled(fn):
             args[JUMPS[op]] = ("int", place[targets[i]] - place[i])
         if kept[i]:
             settled.append((op, args))
-    return settled, traces
+    return settled
 
 
 def _joined(code, kept, place, targets, end):
@@ -1056,6 +1069,8 @@ def _parts(obj):
         parts[(word, name.lower())] = (same, line, x["flags"])
     for g in sorted(obj["guards"], key=str.lower):
         parts[("guard", g.lower())] = (None, f"guard {g}", None)
+    for state in sorted(filter(None, obj["states"]), key=str.lower):  # the one without a name is always there
+        parts[("state", state.lower())] = (None, f"state {state}", None)
     return parts
 
 
@@ -1098,7 +1113,7 @@ def _changed_functions(old, new):
                 for f in obj["functions"]}
 
     def signature(fn):
-        return (fn["returns"].lower(), [(n.lower(), ty.lower()) for n, ty in fn["params"]], fn["native"])
+        return (fn["returns"].lower(), [(n.lower(), ty.lower()) for n, ty in fn["params"]], fn["native"], fn["global"])
 
     a, b, rows, only_traces = by_name(old), by_name(new), [], 0
     for key in sorted(a.keys() | b.keys()):
@@ -1127,12 +1142,17 @@ def summary_against(path, original, as_json):
     elif new_single:
         new = _by_script_name(new)
     elif old_single:
+        for s in old.values():
+            if s["status"] != "read":
+                raise ValueError(s["error"])
         old = _by_script_name(old)
     everything = [[o for s in side.values() for o in s.get("objects", [])] for side in (new, old)]
     for side, others in ((new, everything[0] + everything[1]), (old, everything[1] + everything[0])):
         objects = [o for k in side if k in new and k in old for o in side[k].get("objects", [])]
-        for fn in (fn for o in objects for fn in o["functions"]):
-            fn["code"], fn["traces"] = _settled(fn)
+        for o, fn in ((o, fn) for o in objects for fn in o["functions"]):
+            fn["traces"] = [c["text"].lower() for c in _calls(o, fn, True)
+                            if (c["script"].lower(), c["function"].lower()) == ("debug", "trace")]
+            fn["code"] = _settled(fn)
         _add_calls(objects, True, others)
     results = []
     for key, s in new.items():
@@ -1186,7 +1206,7 @@ def summary_against(path, original, as_json):
                 say(f"    was {_heading(f['old'])}")
             for sign, c, n in f["calls"]:
                 say(f"    {sign} {c['text']}  [{c['script']}.{c['function']}]" + (f"  x{n}" if n > 1 else ""))
-            if f["change"] == "changed" and not f["calls"]:
+            if f["change"] == "changed" and not f["calls"] and _comparable(f["old"]) != _comparable(f["new"]):
                 say("    the same calls: a value, a condition or the order changed")
         if r.get("only_traces"):
             say(f"  {_n(r['only_traces'], 'function')} changed only in Debug.Trace calls")
