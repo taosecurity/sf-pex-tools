@@ -264,7 +264,7 @@ Known limits of `--against`:
 
 - A call to a script's own trace function counts as a call. Only `Debug.Trace` itself is left out.
 - A function called inside a trace line shows as an added or removed call, because it runs. A property read inside
-  a trace line doesn't show, even if the property has its own `Get` function.
+  a trace line, or whose value nothing uses, doesn't show, even if the property has its own `Get` function.
 - A function can show as changed only because one of the scripts was compiled with the optimizer, where the source
   has `x = !(a == b)` or `x = a && x`, or plain values that the optimizer works out beforehand: `2 + 3`,
   `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).
