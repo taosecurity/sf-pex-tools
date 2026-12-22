@@ -504,6 +504,17 @@ NEW: SfPexToolsTest/Window.pex
         self.assertGreater(len(new["code"]), len(old["code"]) + 10)
         self.assertEqual(pc._comparable(new | {"code": pc._settled(new)}), pc._comparable(old | {"code": pc._settled(old)}))
 
+    def test_the_number_of_a_temporary_that_nothing_sets_is_not_a_change(self):
+        """`Return Warn(asText)` in a BetaOnly function, compiled with -release: the call to the DebugOnly function Warn
+        is gone and what it returned is still read. The variable's number depends on the rest of the script."""
+        def lines(name, returns="Bool"):
+            return pc._comparable({"params": [], "locals": [(name, returns), ("::temp1", "Int"), ("Count", "Int")], "code": [
+                ("iadd", [("ident", "::temp1"), ("ident", "Count"), ("int", 1)]),
+                ("assign", [("ident", "Count"), ("ident", "::temp1")]), ("return", [("ident", name)])]})
+        self.assertEqual(lines("::temp5"), lines("::temp12"))
+        self.assertNotEqual(lines("::temp5"), lines("::temp12", "Int"))
+        self.assertNotEqual(lines("::temp5"), lines("::temp1"))
+
     def test_a_script_changed_only_in_trace_calls_exits_0(self):
         new, old = (os.path.join(where, "SfPexToolsTest", "PexDoorBase.pex") for where in (self.NEW, self.OLD))
         self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (0, """\

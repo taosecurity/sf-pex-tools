@@ -1061,7 +1061,8 @@ def _joined(code, kept, place, targets, end):
 def _comparable(fn):
     """A function's instructions as text that is the same for the same code. Each value kept in a temporary variable
     gets its own number, because the compiler reuses and renumbers those, and so does each repeated local variable
-    (_repeated); every variable is shown with its type.
+    (_repeated) and each temporary that nothing set (the compiler's -release and -final options take out the call that
+    did); every variable is shown with its type.
     All in lower case: the compiler stores one spelling per script for names and text alike, so adding a function
     Knock turns the text "knock" into "Knock"."""
     types = {n.lower(): ty.lower() for n, ty in fn["params"] + fn["locals"]}
@@ -1071,14 +1072,15 @@ def _comparable(fn):
         if typed[0] != "ident":
             return _listed(typed).lower()
         name = typed[1].lower()
-        if _repeated(name):
+        if _repeated(name) or _temporary(typed) and name not in numbers:
             numbers[name] = repeated.setdefault(name, f"::r{len(repeated)}")
         return f"{numbers.get(name, name)}:{types.get(name, '')}"
 
     for op, args in fn["code"]:
-        shown = [text(a) for a in args]
         at = _result_at(op)
-        if at is not None and _temporary(args[at]):
+        sets = at is not None and _temporary(args[at])
+        shown = [text(a) if n != at or not sets else "" for n, a in enumerate(args)]
+        if sets:
             numbers[args[at][1].lower()] = f"::t{len(lines)}"
             shown[at] = text(args[at])
         lines.append(f"{op} " + ", ".join(shown))
