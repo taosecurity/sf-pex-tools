@@ -74,6 +74,26 @@ def read(path):
         return f.read()
 
 
+def with_strings(data, changes):
+    """A script's bytes with entries of its string table replaced, so every name or text that uses one changes."""
+    at = 16
+
+    def text():
+        nonlocal at
+        size = int.from_bytes(data[at:at + 2], "little")
+        at += 2 + size
+        return data[at - size:at].decode()
+
+    for _ in range(3):  # source file, user, machine
+        text()
+    table = at
+    at += 2
+    strings = [text() for _ in range(int.from_bytes(data[table:at], "little"))]
+    assert set(changes) <= set(strings), set(changes) - set(strings)
+    new = [changes.get(s, s).encode() for s in strings]
+    return data[:table + 2] + b"".join(len(s).to_bytes(2, "little") + s for s in new) + data[at:]
+
+
 class Temp(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="sfpextest-")
@@ -546,6 +566,17 @@ ONLY TRACES: PexDoorBase.pex
 CHANGED: PexDoorBase.pex
   - property Int OpenStage = 20  const
   + property Int OpenStage = 30  const
+"""))
+
+    def test_two_files_that_differ_only_in_the_scripts_name(self):
+        old = os.path.join(self.OLD, "SfPexToolsTest", "PexDoorBase.pex")
+        new = self.write("Gate.pex", with_strings(read(old), {"SfPexToolsTest:PexDoorBase": "SfPexToolsTest:Gate"}))
+        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (1, """\
+1 script: 1 changed
+
+CHANGED: Gate.pex
+  - script SfPexToolsTest:PexDoorBase
+  + script SfPexToolsTest:Gate
 """))
 
     def test_the_compilers_optimizer_changes_nothing(self):

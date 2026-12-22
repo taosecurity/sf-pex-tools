@@ -1089,7 +1089,8 @@ def _comparable(fn):
 
 def _parts(obj):
     """Everything a script has besides code, as {what it is: (value to compare, line to show, flags)}."""
-    parts = {("script",): (obj["extends"].lower(), f"extends {obj['extends']}", obj["flags"]),
+    parts = {("name",): (obj["name"].lower(), f"script {obj['name']}", None),  # two single files can differ in it
+             ("script",): (obj["extends"].lower(), f"extends {obj['extends']}", obj["flags"]),
              ("state",): (obj["autostate"].lower(), f"auto state {obj['autostate'] or '(none)'}", None)}
     properties, variables = _with_defaults(obj)
     rows = [("property", p["name"], p, v) for p, v in properties]
