@@ -26,12 +26,13 @@ parent has the function, so --calls <Type.Function> also says which other types 
 summary <A> --against <original> shows only what <A> changed from the original scripts of the same name (such as the
 game's, in "Starfield - Misc.ba2"): the properties, variables, struct members, guards and functions added (+),
 removed (-) or changed, and the calls each function gained or lost, with their arguments. Added, removed or changed
-Debug.Trace calls don't count as a change, nor do the instructions that only build their text; a function called
-inside a trace line does, because it runs. Most differences that come only from compiling with or without the
-compiler's optimizer don't count either (the README lists the few that do). Not compared: documentation text,
-property groups, line numbers, and upper or lower case, also in text (the compiler changes it by itself). Scripts
-only in the original are counted, not listed (--json names them). Scripts are matched by the name inside them, not
-by their path. If <original> is one .pex file, <A> must be one too, and the two are always compared.
+Debug.Trace calls don't count as a change, nor do the instructions that build their text inside the call. A text
+built up in a variable of its own does count, and so does a function called inside a trace line, because it runs.
+Most differences that come only from compiling with or without the compiler's optimizer don't count either (the
+README lists the few that do). Not compared: documentation text, property groups, line numbers, and upper or lower
+case, also in text (the compiler changes it by itself). Scripts only in the original are counted, not listed (--json
+names them). Scripts are matched by the name inside them, not by their path. If <original> is one .pex file, <A> must
+be one too, and the two are always compared.
 
 Options (after the command): --ignore-debug (compare, dump: leave out line-number debug info, which changes when
 only comments or blank lines move), --json (compare, summary: machine-readable result), --verbose (log to
@@ -914,10 +915,6 @@ def _show_matches(found, wanted, result, first, as_json):
 # ---------------------------------------------------------------- what changed from another version
 RUNS_CODE = {"callmethod", "callstatic", "callparent", "try_lock_guards"}  # kept even when only a trace used the result
 JUMPS = {"jmp": 0, "jmpt": 1, "jmpf": 1}  # which argument says how far
-# Which arguments name a function, property, struct member, script or guard. A local variable can have the same name.
-NAMES_AT = {"callmethod": (0,), "callparent": (0,), "callstatic": (0, 1), "propget": (0,), "propset": (0,), "is": (2,),
-            "struct_get": (2,), "struct_set": (1,)}
-GUARDS_FROM = {"lock_guards": 0, "unlock_guards": 0, "try_lock_guards": 1}  # every argument from this one on
 
 
 def _is_trace(op, args):
@@ -926,12 +923,6 @@ def _is_trace(op, args):
 
 def _temporary(typed):
     return typed[0] == "ident" and _is_temporary(typed[1])
-
-
-def _names_marked(op, args):
-    """The arguments of an instruction, with "name" as the kind of each one that isn't a variable or a value."""
-    first = GUARDS_FROM.get(op, len(args))
-    return [("name", v) if n >= first or n in NAMES_AT.get(op, ()) else (kind, v) for n, (kind, v) in enumerate(args)]
 
 
 def _result_at(op):
@@ -955,14 +946,14 @@ def _constant(op, args, type_name):
 
 def _settled(fn):
     """A function's instructions without what doesn't matter for comparing. Left out with its Debug.Trace calls is what
-    nothing uses once they are gone: the instructions that only built their text, also in a named local variable or a
-    parameter, and a test with nothing left to skip.
-    A function called inside a trace line stays, because it runs.
+    nothing uses once they are gone: the instructions that only built their text in the compiler's temporary variables,
+    and a test with nothing left to skip. A function called inside a trace line stays, because it runs, and so does what
+    sets a named variable, even if only a trace line read it.
     The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two most common
     savings are made here for every script: a result goes straight to its variable, not through a temporary one (_joined
     does that for a && b), and a plain value is converted beforehand (1.0, not 1 turned into a Float). The README's
     known limits name the savings that still show."""
-    code = [(op, _names_marked(op, args)) for op, args in fn["code"]]
+    code = [(op, list(args)) for op, args in fn["code"]]
     types = {n: ty.lower() for n, ty in fn["locals"]}
     targets = {}  # number of a jump -> number of the instruction it goes to
     for i, (op, args) in enumerate(code):
@@ -987,7 +978,6 @@ def _settled(fn):
                 values[args[at][1]] = (value, i)
 
     kept = [not _is_trace(op, args) for op, args in code]
-    named = [n for n, _ in fn["params"] + fn["locals"] if not _is_temporary(n)]
 
     def places():
         """For each instruction, and the end: its number among those kept."""
@@ -996,36 +986,22 @@ def _settled(fn):
             found.append(found[-1] + k)
         return found
 
-    def without_unused(local=None):
-        """(kept without what sets a temporary that no later instruction reads, or sets the variable `local`; the other
-        variables that what is left reads; the calls that stay although nothing uses their result)"""
-        left, place, used, calls = list(kept), places(), set(), []
-        for i in reversed(range(len(code))):
-            if not left[i]:
+    before = None
+    while before != sum(kept):
+        before, place = sum(kept), places()
+        used = set()  # temporaries that a later instruction reads
+        for i in reversed(range(len(code))):  # what nothing uses
+            if not kept[i]:
                 continue
             op, args = code[i]
             at = _result_at(op)
-            sets = args[at][1] if at is not None and args[at][0] == "ident" else None
-            unused = sets is not None and (sets == local or _is_temporary(sets) and sets not in used)
-            if i in targets and place[targets[i]] == place[i] + 1 or unused and op not in RUNS_CODE:
-                left[i] = False
+            sets = args[at][1] if at is not None and _temporary(args[at]) else None
+            if (i in targets and place[targets[i]] == place[i] + 1
+                    or sets and sets not in used and op not in RUNS_CODE):
+                kept[i] = False
                 continue
-            if unused:
-                calls.append((args, at))
-            if sets is not None and _is_temporary(sets):
-                used.discard(sets)
-            used.update(a[1] for n, a in enumerate(args) if n != at and a[0] == "ident")
-        return left, used, calls
-
-    before = None
-    while before != sum(kept):
-        before = sum(kept)
-        for local in (None, *named):
-            left, used, calls = without_unused(local)
-            if local not in used:  # nothing but its own next value was made from it
-                kept = left
-                for args, at in calls:  # the optimizer keeps the variable's name here, the plain code a temporary's
-                    args[at] = ("None", None)
+            used.discard(sets)
+            used.update(a[1] for n, a in enumerate(args) if n != at and _temporary(a))
         place = places()
         landings = {place[t] for i, t in targets.items() if kept[i]}
         used, following, used_after = set(), None, set()

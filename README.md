@@ -260,8 +260,8 @@ the archive's path, not only its name:
 python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x86)\Steam\steamapps\common\Starfield\Data\Starfield - Misc.ba2"
 ```
 
-- Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that only build their text,
-  also in a local variable or a parameter.
+- Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that build their text inside
+  the call.
 - Most differences that come only from compiling with or without the compiler's optimizer don't count either.
   The known limits below name the ones that still show.
 - Not compared: documentation text, property groups, line numbers, and upper or lower case, also in text.
@@ -280,11 +280,9 @@ Known limits of `--against`:
 
 - A call to a script's own trace function counts as a call. Only `Debug.Trace` itself is left out.
 - A function called inside a trace line shows as an added or removed call, because it runs. A property read inside
-  a trace line doesn't show, even if the property has its own `Get` function.
-- A loop that was added only to write trace lines shows as a change, because the loop itself runs.
-- A value that nothing uses doesn't show, such as a local variable that is set but never read. For the same
-  reason, a script counts as the same when only a trace text built up in a variable changed and the trace line
-  itself reads the same.
+  a trace line, or whose value nothing uses, doesn't show, even if the property has its own `Get` function.
+- What only a trace line needs still shows as a change when it is outside the call: a local variable or a parameter
+  that is set for it (`String msg = "count " + i`, then `Debug.Trace(msg)`), or a loop around it.
 - A function can show as changed only because one of the scripts was compiled with the optimizer, where the source
   has `x = !(a == b)` or `x = a && x`, or plain values that the optimizer works out beforehand: `2 + 3`,
   `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).

@@ -7,10 +7,6 @@ ObjectReference Property tempLast Auto
 Bool Property bOpen Auto Conditional
 Bool bLit
 
-Struct Shade
-    Int Level
-EndStruct
-
 Function Remember(ObjectReference akRef)
     tempRef = akRef
 EndFunction
@@ -58,10 +54,6 @@ Function Flash(ObjectReference akRef)
         Blink(2, left > 1 || akRef.IsDisabled())
         left -= 1
     EndWhile
-EndFunction
-
-Int Function Dim(Shade akShade)
-    Return akShade.Level
 EndFunction
 
 Function Report(String asText)

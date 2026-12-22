@@ -125,11 +125,10 @@ test skips on Windows.
   can differ from the source.
 
   Known limits of `--against`: a script's own trace function counts as a call (only `Debug.Trace` is left out); a
-  function called inside a trace line shows as an added or removed call, but a property read there
-  doesn't, even if it has its own `Get` function; a loop added only to write trace lines shows as a change;
-  a value that nothing uses doesn't show, such as a local variable
-  that is set but never read, or a trace text built up in a variable when the trace line itself reads the same;
-  when only one side was optimized,
+  function called inside a trace line shows as an added or removed call, but a property read there, or whose
+  value nothing uses, doesn't, even if it has its own `Get` function; a local variable or a parameter that is set
+  only for a trace line (`String msg = "count " + i`, then `Debug.Trace(msg)`), or a loop around one, shows as a
+  change; when only one side was optimized,
   `x = !(a == b)`, `x = a && x` and plain values worked out beforehand (`2 + 3`, `"a" + 5`, `2.7 as Int`,
   `SetName(7)` stored as `SetName("7")`) can show as changed; an `If` with nothing in it is left out, so a
   change to its condition isn't shown. `--calls` and `--against` can't be used together.
