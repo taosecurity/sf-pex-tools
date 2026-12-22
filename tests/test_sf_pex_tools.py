@@ -1689,6 +1689,10 @@ class ModelPictures(Temp):
         out_png = os.path.join(self.tmp, "p.png")
         self.refused("Some - Main.ba2", nif, out_png, "--data", os.path.dirname(bad))
         self.refused("Move it out of the folder, then run again.", nif, out_png, "--data", os.path.dirname(bad))
+        bad = self.write("game/Starfield - Meshes01.ba2", b"")
+        self.refused("(damaged or not a whole BA2). It has the name of one of the game's own archives, so "
+                     "verify the game files in Steam or the Xbox app, then run again.", nif, out_png, "--data",
+                     os.path.dirname(bad))
 
     def test_an_odd_size_sheet_is_the_size_asked(self):
         sheet, out = self.draw(self.model(), "--view", "all", "--size", "255")
