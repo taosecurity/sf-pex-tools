@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+### What's new
+
+`pex_compare.py` has a new command, `summary`: it lists what a mod's compiled scripts do, and with `--against` only what they changed from the game's version.
+
+### Example
+
+What a folder of scripts does (made-up scripts, part of the output):
+
+    > python pex_compare.py summary tests/fixtures/pex/summary
+    2 scripts, 4 events, 3 functions, 3 calls to their own functions, 12 calls to others
+    calls to functions these scripts don't have:
+           2  quest.SetStage  (in 1 script)
+    ...
+    SfPexToolsTest/PexDoor.pex: SfPexToolsTest:PexDoor extends SfPexToolsTest:PexDoorBase
+      property quest DoorQuest
+      variable Int[] Codes
+    ...
+      event OnTimer(Int aiTimerID)
+        ObjectReference.SetOpen
+        quest.SetStage  x2
+    ...
+
+What a changed copy changed from the original (part of the output):
+
+    > python pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary
+    3 scripts: 1 changed, 1 new, 1 changed only in Debug.Trace calls
+
+    CHANGED: SfPexToolsTest/PexDoor.pex
+      + property globalvariable KeepOpen
+    ...
+      changed event OnTimer(Int aiTimerID)
+        - DoorQuest.SetStage(100)  [quest.SetStage]
+        + KeepOpen.GetValue()  [globalvariable.GetValue]
+        + DoorQuest.SetStage(200)  [quest.SetStage]
+    ...
+
+### Changes
+
+- `summary` takes a `.pex` file, a folder or a `.ba2` archive and lists each script's parent, properties with their defaults, variables, events and functions, and what each one calls, after a total.
+- `--calls NAMES` shows only the calls to those functions, with what each is called on and its arguments. `--calls refs` shows the calls that move, disable or delete references.
+- `--against ORIGINAL` shows only real changes, per function, and leaves out added, removed or changed `Debug.Trace` calls. It exits with code 0 when nothing but those changed, 1 for a changed or new script and 2 when a script can't be read or a name is a duplicate. The [README](README.md) lists its known limits.
+- `--json` works with all of these.
+
 ## 0.2.0 (2026-12-17)
 
 ### What's new

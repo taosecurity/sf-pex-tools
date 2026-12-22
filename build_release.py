@@ -3,7 +3,7 @@
 """Build the release zip and its SHA-256 checksum file.
 
   python -I build_release.py                 build dist/sf-pex-tools-<version>.zip (+ .sha256)
-  python -I build_release.py --tag v0.2.0    the same, but first check that the tag matches both scripts'
+  python -I build_release.py --tag v0.3.0    the same, but first check that the tag matches both scripts'
                                              VERSION and that CHANGELOG.md has a dated entry for it
 
 Also writes build/release-notes.md (the CHANGELOG entry), used as the GitHub release text.
@@ -61,7 +61,7 @@ def changelog_entry(version):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tag", help="the git tag being released, e.g. v0.2.0")
+    ap.add_argument("--tag", help="the git tag being released, e.g. v0.3.0")
     ap.add_argument("--allow-dirty", action="store_true",
                     help="build from the files on disk, uncommitted changes included (never for a release)")
     args = ap.parse_args()

@@ -1,10 +1,11 @@
 # sf-pex-tools
 
-sf-pex-tools tells Starfield (and Fallout 4) mod authors whether a rebuild of their mod changed its scripts, and
-lets them look inside `.ba2` archives. It has two small command-line tools:
+sf-pex-tools tells Starfield (and Fallout 4) mod authors whether a rebuild of their mod changed its scripts, what
+a mod's scripts do and what they changed from the game's, and lets them look inside `.ba2` archives. It has two small command-line tools:
 
 - **pex_compare.py** tells you whether two compiled Papyrus scripts (`.pex`) do the same thing, even when
-  their bytes differ. Use it to check that a rebuild of your mod changed only what you meant to change.
+  their bytes differ. Use it to check that a rebuild of your mod changed only what you meant to change. It also
+  summarizes what scripts do, and what they changed from the originals.
 - **ba2_extract.py** lists, extracts and compares the files inside `.ba2` archives. You can take out one
   file instead of unpacking a whole archive, and see what changed between two versions of a mod.
 
@@ -72,14 +73,14 @@ This tool was built with [Claude Code](https://claude.com/claude-code).
 1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the
    installer, tick **Add python.exe to PATH**. To check that it worked, open a new Command Prompt and type
    `python --version`. It should print a version number. (The tools themselves need only Python 3.11 or newer.)
-2. Download `sf-pex-tools-0.2.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
-   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.2.0.zip SHA256` (on Linux,
-   `sha256sum -c sf-pex-tools-0.2.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
+2. Download `sf-pex-tools-0.3.0.zip` from the [releases page](https://github.com/taosecurity/sf-pex-tools/releases).
+   If you want to check the download, run `certutil -hashfile sf-pex-tools-0.3.0.zip SHA256` (on Linux,
+   `sha256sum -c sf-pex-tools-0.3.0.zip.sha256`) and compare the result with the `.sha256` file next to it.
 3. Unzip it anywhere. Keep `pex_compare.py` and `ba2_extract.py` in the same folder, because `pex_compare.py`
    uses `ba2_extract.py` to read archives.
 4. Open the unzipped folder in File Explorer, click the address bar at the top, type `cmd` and press Enter. A
    Command Prompt window opens in that folder, ready for the commands in this README.
-5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.2.0`.
+5. Run `python pex_compare.py --version`. It should print `pex_compare.py 0.3.0`.
 6. Only if you'll read LZ4-compressed archives (the game's texture archives use LZ4; archives made by the
    Creation Kit's Archive2 for scripts use zlib): `python -m pip install lz4==4.4.5`. The tools tell you
    when an archive needs it.
@@ -147,6 +148,123 @@ other scripts are still compared.
 Where and by whom a script was built isn't compared: the folder of its source file, and the user and machine names
 the compiler can store (Starfield's compiler writes `<SUPPRESSED>`). `dump` shows them on a `# not compared` line.
 
+### What does a mod's script do?
+
+`summary` reads compiled scripts, so you don't need the source. It takes a `.ba2`, a folder or one `.pex` file and
+prints a total, then each script's parent, properties with their defaults, variables, events and functions, with
+the functions each one calls:
+
+```
+> python pex_compare.py summary tests/fixtures/pex/summary
+2 scripts, 4 events, 3 functions, 3 calls to their own functions, 12 calls to others
+calls to functions these scripts don't have:
+       2  quest.SetStage  (in 1 script)
+       1  ObjectReference.Delete  (in 1 script)
+...
+SfPexToolsTest/PexDoor.pex: SfPexToolsTest:PexDoor extends SfPexToolsTest:PexDoorBase
+  property quest DoorQuest
+  variable Int[] Codes
+  event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    ObjectReference.MoveTo
+    SfPexToolsTest:PexDoorBase.Note
+...
+  event OnTimer(Int aiTimerID)
+    ObjectReference.SetOpen
+    quest.SetStage  x2
+...
+```
+
+`--calls NAMES` shows only the calls to those functions, each with what it is called on and its arguments. Give
+names separated by commas, such as `--calls SetStage,Debug.ExecuteConsole`. `--calls refs` stands for the game
+functions that move, disable or delete references (`summary --help` lists them):
+
+```
+> python pex_compare.py summary tests/fixtures/pex/summary --calls refs
+2 scripts, 3 matching calls in 2 functions of 2 scripts
+
+SfPexToolsTest/PexDoor.pex
+  event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    Marker.MoveTo(akSender, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
+
+SfPexToolsTest/PexDoorBase.pex
+  function CleanUp()
+    Marker.DisableNoWait(False)  [ObjectReference.DisableNoWait]
+    Marker.Delete()  [ObjectReference.Delete]
+```
+
+How to read it:
+
+- The calls are rebuilt from the compiled script, so they can differ from the source. Arguments the source left
+  out show with their default values, and a value built up in a named variable shows as that variable's name.
+- A `.pex` file doesn't say which functions are the game's. So the total only splits the calls into those to
+  functions the scripts you gave have themselves, and those to all other functions.
+- `summary` looks up what a script inherits in the scripts you give it, so give it the whole archive or folder.
+  A property that comes from a parent script it didn't read has the type `?`.
+- A `.pex` file doesn't mark events either. `summary` calls a function an event if it handles another script's
+  event, or if its name starts with `On` and it returns nothing.
+- The compiler keeps one spelling per script for names and text alike, so a text such as `"locked"` can show as
+  `"Locked"`.
+
+### What did my mod change in the game's scripts?
+
+`summary <mod> --against <original>` compares your scripts with the originals of the same name and shows only real
+changes: the properties, variables, struct members, guards and functions added (`+`), removed (`-`) or changed, and
+the calls each function gained or lost. `tests/fixtures/pex/summary-changed` is a changed copy of
+`tests/fixtures/pex/summary`, with one more script:
+
+```
+> python pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary
+3 scripts: 1 changed, 1 new, 1 changed only in Debug.Trace calls
+
+CHANGED: SfPexToolsTest/PexDoor.pex
+  + property globalvariable KeepOpen
+  + struct member Int Visit.Count = 1
+  + guard DoorGuard
+  changed event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    the same calls: a value, a condition or the order changed
+  changed function CleanUp()
+    + IsDisabled()  [ObjectReference.IsDisabled]
+  added function Bool Knock(Int aiTimes)
+    + Note("Knock")  [SfPexToolsTest:PexDoorBase.Note]
+  changed event OnTimer(Int aiTimerID)
+    - DoorQuest.SetStage(100)  [quest.SetStage]
+    + KeepOpen.GetValue()  [globalvariable.GetValue]
+    + DoorQuest.SetStage(200)  [quest.SetStage]
+  removed event OnActivate(objectreference akActionRef)  (state Locked)
+    - Note("Locked")  [SfPexToolsTest:PexDoorBase.Note]
+  1 function changed only in Debug.Trace calls
+
+ONLY TRACES: SfPexToolsTest/PexDoorBase.pex
+  2 functions changed only in Debug.Trace calls
+
+NEW: SfPexToolsTest/Window.pex
+```
+
+For a mod that replaces game scripts, the originals are in `Starfield - Misc.ba2`. `summary` and `compare` need
+the archive's path, not only its name:
+
+```
+python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x86)\Steam\steamapps\common\Starfield\Data\Starfield - Misc.ba2"
+```
+
+- Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that only build their text.
+- Differences that come only from compiling with or without the compiler's optimizer don't count either.
+- Not compared: documentation text, property groups, line numbers, and upper or lower case, also in text.
+- Scripts that are only in the original are counted, not listed (`--json` names them).
+- One `.pex` file against a folder or archive is matched by the script's name inside it, whatever the file is
+  called. Two single files are always compared with each other.
+- `--calls` can't be used together with `--against`.
+- The exit code is 0 if nothing changed or only `Debug.Trace` calls did, 1 if a script changed or is new, and 2
+  if a script couldn't be read or a name is a `DUPLICATE`.
+
+Known limits of `--against`:
+
+- A call to a script's own trace function counts as a call. Only `Debug.Trace` itself is left out.
+- A function called inside a trace line shows as an added or removed call, because it runs.
+- A function can show as changed with "the same calls" only because of the compiler's optimizer, where the source
+  has `x = !(a == b)`.
+- An `If` with nothing in it is left out, so a change to its condition isn't shown.
+
 ### Show one script's listing
 
 `dump` prints the text that gets compared:
@@ -210,7 +328,8 @@ the archives to see whether its code changed.
 ### Machine-readable results
 
 `pex_compare.py compare ... --json` prints the result as JSON: each script's status and diff, the counts, and the
-exit code.
+exit code. `summary` takes `--json` too, alone or with `--calls` or `--against`;
+[AGENTS.md](AGENTS.md) lists what each one holds.
 
 ## Where your files are
 
@@ -251,7 +370,9 @@ Options go after the command name.
 | Option | Commands | What it does |
 |---|---|---|
 | `--ignore-debug` | `compare`, `dump` | Leave out line-number debug info, which changes when only comments or blank lines move |
-| `--json` | `compare` | Print the result as JSON |
+| `--json` | `compare`, `summary` | Print the result as JSON |
+| `--calls <names>` | `summary` | Show only the calls to these functions, with their arguments (`refs`: those that move, disable or delete references) |
+| `--against <original>` | `summary` | Show only what changed from the original scripts |
 | `--data <folder>` | `list`, `extract`, `diff` | Where to look up an archive given by bare name |
 | `--force` | `extract` | Replace files that are already in the output folder |
 | `--max-size <MB>` | `extract`, `diff` | Largest single file to unpack (default 1024 MB) |
@@ -263,8 +384,8 @@ Options go after the command name.
 
 | Code | pex_compare.py | ba2_extract.py |
 |---|---|---|
-| 0 | every script is equivalent (`dump`: it read the script) | it worked (`diff`: the archives hold the same files) |
-| 1 | at least one script differs, or is only on one side | `diff` found new, removed or changed files |
+| 0 | every script is equivalent (`dump`, `summary`: everything was read; `summary --against`: nothing but `Debug.Trace` calls changed) | it worked (`diff`: the archives hold the same files) |
+| 1 | at least one script differs, or is only on one side (`summary --against`: a script changed or is new) | `diff` found new, removed or changed files |
 | 2 | a script or archive couldn't be read, a `DUPLICATE` name, or bad arguments | an archive couldn't be read (`extract`: some entries couldn't be unpacked or couldn't be written and were skipped, the rest were extracted; `diff`: also a name stored twice), or bad arguments |
 
 ## Logging
@@ -298,8 +419,8 @@ Archives and scripts from other people are read with care:
 
 - It compares compiled code, not source. To read a script's source again, use a decompiler such as
   [Champollion](https://github.com/Orvid/Champollion).
-- `pex_compare` compares one script with another script, or two collections of scripts. To check a single
-  script from an archive, extract it first.
+- `compare` takes one script and another script, or two collections of scripts. To compare a single script from
+  an archive, extract it first. (`summary --against` can take one `.pex` against an archive.)
 - It doesn't pack archives. Use the Creation Kit's Archive2, or [BSArch](https://github.com/sableeyed/BSArch).
 - The game's own scripts and archives belong to Bethesda. Look inside them on your own PC, but don't share what
   you extract.

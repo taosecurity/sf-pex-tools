@@ -1,7 +1,7 @@
 # AGENTS.md: sf-pex-tools for AI assistants
 
 Plain steps for an AI assistant helping someone use sf-pex-tools. Every command here was run once on
-sf-pex-tools 0.2.0 before release. The [README](README.md) has the full description.
+sf-pex-tools 0.3.0 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -9,10 +9,11 @@ sf-pex-tools has two command-line scripts for Starfield and Fallout 4 mod author
 
 - `pex_compare.py` compares compiled Papyrus scripts (`.pex`) by meaning. Two builds of the same source never
   match byte for byte (the compiler reorders its output on every run), so a checksum or byte compare is useless.
-  It reads scripts from `.pex` files, folders or `.ba2` archives.
+  It reads scripts from `.pex` files, folders or `.ba2` archives, and can summarize what they do and what they
+  changed from the originals.
 - `ba2_extract.py` lists, extracts and compares the files inside `.ba2` archives.
 
-Use them to check whether a rebuilt mod's scripts changed, to pull one file out of an archive, or to see what
+Use them to check whether a rebuilt mod's scripts changed, to see what a mod's scripts do, to pull one file out of an archive, or to see what
 changed between two versions of a mod's archive. Don't use them to decompile scripts (use a decompiler such as
 Champollion) or to pack archives (use the Creation Kit's Archive2).
 
@@ -25,12 +26,12 @@ Champollion) or to pack archives (use the Creation Kit's Archive2).
 
 ## 3. Install
 
-Download `sf-pex-tools-0.2.0.zip` from https://github.com/taosecurity/sf-pex-tools/releases and check it against
+Download `sf-pex-tools-0.3.0.zip` from https://github.com/taosecurity/sf-pex-tools/releases and check it against
 the `.sha256` file:
 
-    certutil -hashfile sf-pex-tools-0.2.0.zip SHA256
+    certutil -hashfile sf-pex-tools-0.3.0.zip SHA256
 
-On Linux: `sha256sum -c sf-pex-tools-0.2.0.zip.sha256`. Unpack it anywhere, and keep `pex_compare.py` and
+On Linux: `sha256sum -c sf-pex-tools-0.3.0.zip.sha256`. Unpack it anywhere, and keep `pex_compare.py` and
 `ba2_extract.py` in the same folder. For LZ4 archives only:
 
     python -m pip install lz4==4.4.5
@@ -70,6 +71,56 @@ test skips on Windows.
 
       python -I pex_compare.py dump tests/fixtures/pex/a1/SfPexToolsTest/Alpha.pex
 
+- Find out what a mod's scripts do (a `.ba2`, a folder or one `.pex`): each script's parent, properties with
+  defaults, variables, events and functions, and what each one calls, after a total:
+
+      python -I pex_compare.py summary tests/fixtures/pex/summary
+
+  Show only some calls, with what each is called on and its arguments (`refs` stands for the game functions that
+  move, disable or delete references):
+
+      python -I pex_compare.py summary tests/fixtures/pex/summary --calls refs
+      python -I pex_compare.py summary tests/fixtures/pex/summary --calls SetStage,Debug.ExecuteConsole
+
+- Show only what a mod's scripts changed from the originals of the same name, leaving out `Debug.Trace` calls
+  (exit code 1 here):
+
+      python -I pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary
+
+  For the game's own scripts, give the full path to `Starfield - Misc.ba2` after `--against`.
+
+- Either `summary` as JSON:
+
+      python -I pex_compare.py summary tests/fixtures/pex/summary --json
+      python -I pex_compare.py summary tests/fixtures/pex/summary --calls refs --json
+      python -I pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary --json
+
+  All have `tool`, `version`, `path`, `exit_code` and `counts`.
+  - `summary`: `problems` (the scripts that couldn't be read or are duplicates, each with `script`, `status`,
+    `error`), `calls` (calls to functions the scripts don't have: `script`, `function`, `count`, `in_scripts`) and
+    `scripts`: `{"script", "objects"}`, each object with `name`, `extends`, `properties` (`name`, `type`, `auto`,
+    `default`, `const`), `variables` (`name`, `type`, `default`, `const`) and `functions` (`name`, `kind`, `state`,
+    `returns`, `params`, `native`, `calls` with `script`, `function`, `count`, `own`).
+  - With `--calls`: `problems` and `matches`, each with `in_script`, `in_function` and `calls` (`script`,
+    `function`, `own`, `text`).
+  - With `--against`: `against`, `only_in_original` and `scripts`: `{"script", "status"}` where status is
+    `changed`, `new`, `only-traces`, `same`, `unreadable` or `duplicate` (the last two with `error`). A script
+    that was compared also has `parts` (`change`, `line`), `functions` (the function's fields, then `change`,
+    `heading`, `old_heading` and `calls` with `change`, `script`, `function`, `text`, `count`) and `only_traces`
+    (how many functions differ only in trace calls).
+  - A handler for another script's event has the name `::remote_<type>_<event>` in JSON.
+
+  Reading the results: calls are rebuilt from the compiled script, so they can differ from the source. `own`
+  means one of the scripts read has that function; a `.pex` doesn't say which functions are the game's. A `?`
+  type is a property of a parent script that wasn't read, so give the whole archive or folder. Events are told
+  by name (a remote event, or a name starting with `On` with nothing returned). Upper and lower case in a text
+  can differ from the source.
+
+  Known limits of `--against`: a script's own trace function counts as a call (only `Debug.Trace` is left out); a
+  function called inside a trace line shows as an added or removed call; `x = !(a == b)` can show as changed with
+  "the same calls" when only one side was optimized; an `If` with nothing in it is left out, so a change to its
+  condition isn't shown. `--calls` and `--against` can't be used together.
+
 - List an archive's files, optionally only paths that contain some text:
 
       python -I ba2_extract.py list tests/fixtures/a1.ba2 .pex
@@ -105,7 +156,7 @@ test skips on Windows.
   given by bare name, which is looked up in `--data` or in the Steam and Game Pass Data folders.
 - **Output:** stdout. `compare` prints one line per script (`same`, `DIFFERENT` with a diff, `ONLY IN first`,
   `ONLY IN second`, `UNREADABLE`, `DUPLICATE` when two files on one side match one name), or JSON with
-  `--json`. `extract` writes the files to the output folder you name and prints one line per file
+  `--json`. `summary` prints a total and then each script, or JSON with `--json`. `extract` writes the files to the output folder you name and prints one line per file
   (`extracted ...` or `skipped (...)` with the reason: already there, unsafe name, name stored twice, a
   file/folder clash, or can't unpack it). Without `--force` it never replaces a file; with `--force` it swaps in a new file, so a
   hard link is replaced, never written through. `diff` prints counts and names of new, removed and changed
@@ -113,7 +164,9 @@ test skips on Windows.
   the run go to stderr, starting `error:`, and name the file and the fix. A single damaged entry during
   `extract` is a `skipped (can't unpack it: ...)` line on stdout naming the entry, and the run goes on.
 - **Exit codes:** `pex_compare.py`: 0 all equivalent, 1 differences, 2 unreadable, a `DUPLICATE` name, or bad
-  arguments.
+  arguments. `summary`: 0 everything was read, 2 otherwise. `summary --against`: 0 nothing changed or only
+  `Debug.Trace` calls, 1 a changed or new script, 2 unreadable or duplicate (scripts only in the original don't
+  change it).
   `ba2_extract.py`: 0 OK (`diff`: identical), 1 `diff` found differences, 2 unreadable archive (`extract`:
   some entries were damaged, over `--max-size` or couldn't be written (`skipped (can't write it here ...)`)
   and were skipped, the rest were extracted; `diff`: also a
@@ -127,7 +180,7 @@ test skips on Windows.
   given as the `extract` output folder. Don't do that.
 - It makes no network connections and uploads nothing.
 - Skyrim (big-endian) scripts and BSA archives aren't supported.
-- `compare` takes two files, or two collections (folders or archives). To check one script from an archive,
-  extract it first.
+- `compare` takes two files, or two collections (folders or archives). To compare one script from an archive,
+  extract it first (`summary --against` can take one `.pex` against an archive).
 - The game's own scripts and archives belong to Bethesda. Never put extracted game files in a repository, a
   release or a message.

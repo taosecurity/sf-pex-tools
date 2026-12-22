@@ -70,7 +70,7 @@ ba2_extract = _load_ba2()
 say = ba2_extract.say
 log = ba2_extract.log  # one log for both tools, so archive details reach it too
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 IDENT = "ident:"
 
 
@@ -1204,8 +1204,8 @@ def main(argv=None):
     p = _Parser(prog="pex_compare.py", description="Compare compiled Papyrus scripts by meaning, not by bytes, "
                 "and summarize what they do. Options go after the command name.",
                 epilog="Exit codes: 0 all equivalent (dump, summary: everything was read; "
-                       "summary --against: nothing but Debug.Trace calls changed), 1 differences found, "
-                       "2 unreadable file, DUPLICATE name or bad arguments.")
+                       "summary --against: nothing but Debug.Trace calls changed), 1 differences found "
+                       "(summary --against: a changed or new script), 2 unreadable file, DUPLICATE name or bad arguments.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = p.add_subparsers(dest="cmd", metavar="command", parser_class=_Parser)
     s = sub.add_parser("dump", parents=[debug, common], help="print one script's listing")
