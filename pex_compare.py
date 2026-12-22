@@ -16,7 +16,7 @@ order, and writes a plain listing. Two scripts are equivalent when their listing
 <A> and <B> are two .pex files, or two collections of scripts in any mix: a folder (searched below it) or a
 .ba2 archive (read in memory, nothing is extracted). Scripts are matched by their path under "Scripts/".
 
-`summary` lists each script's parent, properties with their defaults, variables, events and functions, and the
+`summary` lists each script's parent, properties with their defaults or read-only values, variables, events and functions, and the
 functions each one calls with a count, after a total for all the scripts. --calls <names> shows only the calls to
 those functions instead, each with what it is called on and its arguments (as code rebuilt from the compiled
 script, so it can differ from the source); --calls refs stands for the game functions that move, disable or
@@ -854,10 +854,24 @@ def summary(path, calls_wanted, as_json):
     return status
 
 
+def _read_only_value(obj, prop):
+    """An AutoReadOnly property's value, as the variable of an Auto one would hold it, or None. The compiler keeps it in
+    the property's own Get function, which only returns it (after turning 2 into a Float, for a Float)."""
+    if prop["flags"][1] != 1:  # it can also be set, or has no Get
+        return None
+    get = next(f for f in obj["functions"] if (f["kind"], f["name"]) == ("get", prop["name"]))
+    if not {op for op, _ in get["code"]} <= {"cast", "ineg", "fneg", "return"}:
+        return None
+    code = _settled(get)
+    if len(code) != 1 or code[0][0] != "return" or code[0][1][0][0] in ("ident", "None"):
+        return None
+    return {"value": code[0][1][0], "const": False, "flags": 0}
+
+
 def _with_defaults(obj):
     """(properties, variables): an Auto property's default is stored in its variable, which isn't listed again."""
     variables = {v["name"]: v for v in obj["variables"]}
-    properties = [(p, variables.get(p["autovar"])) for p in obj["properties"]]
+    properties = [(p, variables.get(p["autovar"]) or _read_only_value(obj, p)) for p in obj["properties"]]
     used = {p["autovar"] for p in obj["properties"]}
     return (sorted(properties, key=lambda x: x[0]["name"].lower()),
             sorted((v for v in obj["variables"] if v["name"] not in used), key=lambda v: v["name"].lower()))

@@ -380,6 +380,22 @@ SfPexToolsTest/PexDoorBase.pex: SfPexToolsTest:PexDoorBase extends ObjectReferen
                      "  variable Int SeenCount = 0", "  property get Seen", "  function Note(String asName)  (state Full)"):
             self.assertIn(line, out.splitlines())
 
+    def test_a_read_only_property_shows_its_value(self):
+        """The compiler keeps an AutoReadOnly value in the property's Get function. A Get that does more has no value to
+        show, and neither has a property that can also be set."""
+        sign = os.path.join(PEX, "read-only")
+        code, out, _ = run(pc.main, "summary", sign)
+        self.assertEqual(code, 0)
+        self.assertEqual([line[11:] for line in out.splitlines() if line.startswith("  property ") and " get " not in line
+                          and " set " not in line],
+                         ['String Blank = ""', "Int Height = 5  const", "Int Hooks", "Int Lines = -3", "Bool Lit = True",
+                          "Int Nails", "form Nothing", "Int Screws", "Float Share = 0.1", "Float Whole = 2.0",
+                          'String Words = "Mind the \\"gap\\""'])
+        found = json.loads(run(pc.main, "summary", sign, "--json")[1])["scripts"][0]["objects"][0]["properties"]
+        self.assertEqual({p["name"]: p["default"] for p in found if not p["auto"]},
+                         {"Blank": "", "Hooks": None, "Lines": -3, "Lit": True, "Nails": None, "Nothing": None,
+                          "Screws": None, "Share": 0.1, "Whole": 2.0, "Words": 'Mind the "gap"'})
+
     def test_one_script_alone_does_not_guess_what_its_parent_has(self):
         code, out, _ = run(pc.main, "summary", os.path.join(self.DOORS, "SfPexToolsTest", "PexDoor.pex"))
         self.assertEqual(code, 0)
@@ -567,6 +583,13 @@ CHANGED: PexDoorBase.pex
   - property Int OpenStage = 20  const
   + property Int OpenStage = 30  const
 """))
+
+    def test_a_changed_read_only_value_is_shown(self):
+        old = os.path.join(PEX, "read-only", "SfPexToolsTest", "Sign.pex")
+        new = self.write("Sign.pex", with_strings(read(old), {'Mind the "gap"': "Mind the step"}))
+        code, out, _ = run(pc.main, "summary", new, "--against", old)
+        self.assertEqual(code, 1)
+        self.assertIn('  - property String Words = "Mind the \\"gap\\""\n  + property String Words = "Mind the step"\n', out)
 
     def test_two_files_that_differ_only_in_the_scripts_name(self):
         old = os.path.join(self.OLD, "SfPexToolsTest", "PexDoorBase.pex")
