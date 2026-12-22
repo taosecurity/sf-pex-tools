@@ -131,7 +131,8 @@ test skips on Windows.
   change; when only one side was optimized,
   `x = !(a == b)`, `x = a && x` and plain values worked out beforehand (`2 + 3`, `"a" + 5`, `2.7 as Int`,
   `SetName(7)` stored as `SetName("7")`) can show as changed; an `If` with nothing in it is left out, so a
-  change to its condition isn't shown. `--calls` and `--against` can't be used together.
+  change to its condition isn't shown. A `.pex` edited by hand can hide a change from `--against`: for a script the
+  user doesn't trust, use `compare`. `--calls` and `--against` can't be used together.
 
 - List an archive's files, optionally only paths that contain some text:
 

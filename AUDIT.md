@@ -4,14 +4,17 @@ Backfilled on 2026-12-04 from our review notes; each review ran on the date in i
 
 ## Release review of 0.3.0 (2026-12-22)
 
-- Two reviews of everything changed since the 0.2.0 tag, both ending on v0.2.0..7e6458b: `/code-review high` in 7 rounds and `/security-review` in 1 round.
+- Two reviews of everything changed since the 0.2.0 tag, both ending on v0.2.0..e69e2af: `/code-review high` in 9 rounds and `/security-review` in 2 rounds.
 - Before the reviews, a bug hunt ran the code behind the new `summary` command on more than 5,000 published scripts and the game's own, and compared the older commands with the 0.2.0 release in 35 runs, which gave the same output. It found one defect that 0.2.0 has too: a script that tests which type an array has (`akThings is Form[]`) couldn't be read. It was fixed in ce18ad4.
 - Code review round 1 found 7 blocking problems, fixed in e6f9045. One is in 0.2.0 too: `compare` could call two scripts the same when one uses a different Auto property whose name starts with `temp`. The others were changes that `summary --against` missed or showed wrongly.
 - Rounds 2 to 5 found 3, 3, 4 and 5 blocking problems, most of them in `summary --against`. They were fixed in 7a4c900, c6dd5d6, 5451902 and c9c6d19, except two from round 2 that the README names as known limits: plain values the compiler's optimizer works out beforehand, and a property read inside a trace line.
 - Round 6 found 1 blocking problem, in the part that left out variables only a trace line reads. Rounds 4 and 5 had found problems there too, so 7e6458b takes that part out, and the README names the limit.
 - Round 7 was clean. It reported three more possible problems in `summary --against`. Each was tested with scripts from the Creation Kit's compiler, and none of them happened.
-- The security review found nothing. It checked that the new commands only read and print, that names inside a script or archive never become a path to open, that nothing read from a file is run, and that the new test files hold no user or computer names.
+- Security review round 1 found nothing. It checked that the new commands only read and print, that names inside a script or archive never become a path to open, that nothing read from a file is run, and that the new test files hold no user or computer names.
 - After these rounds, two made-up test scripts were renamed to `PexDoor` and `PexDoorBase`, and the commits were made again with the new names. The commits named above are the remade ones.
+- Code review round 8, on the remade commits, found 1 blocking problem: `summary --against` could show an unchanged function as changed when the script was compiled with `-release` or `-final`. It was fixed in e69e2af. Its two other finds need folders with mismatched or doubled scripts, so we left them alone.
+- Code review round 9 was clean. Its one find was a round 8 find again: a script shows as new, not as a duplicate, when the original is the script's own subfolder and that folder holds the script twice.
+- Security review round 2 found nothing that blocks. It checked the same areas as round 1, and whether a script can hide a change from `summary --against`. A `.pex` file edited by hand can: we made three such files, and `summary --against` called each one the same while `compare` called each one different. None of 5,989 scripts made by the compiler has these shapes, so the code is unchanged, and the README names the limit.
 
 ## Release review of 0.2.0 (2026-12-17)
 

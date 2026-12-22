@@ -287,6 +287,8 @@ Known limits of `--against`:
   has `x = !(a == b)` or `x = a && x`, or plain values that the optimizer works out beforehand: `2 + 3`,
   `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).
 - An `If` with nothing in it is left out, so a change to its condition isn't shown.
+- It is made for scripts that came from the compiler. Someone who edits a `.pex` file by hand can hide a change
+  from it. To check a script you don't trust, use `compare`, which compares every instruction.
 
 ### Show one script's listing
 
