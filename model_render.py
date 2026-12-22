@@ -532,7 +532,7 @@ def _render(args):
         background = ImageColor.getrgb(args.background)[:3]
         bytes(background)                       # Pillow lets rgb(300,0,0) through
     except ValueError:
-        raise ModelError(f"--background {args.background}: not a color. Give a name such as white, or #rrggbb.")
+        raise ModelError(f'--background {args.background}: not a color. Give a name such as white, or "#rrggbb" in quotes.')
 
     parts, label = load_model(args.model, args.data)
     for part in parts:

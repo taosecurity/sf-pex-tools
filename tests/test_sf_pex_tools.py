@@ -1779,7 +1779,7 @@ class ModelPictures(Temp):
         self.refused(".png", nif, nif, "--data", self.tmp, "--force")
         self.refused("64 to 4096", *ask, "--size", "63")
         self.refused("64 to 4096", *ask, "--size", "4097")
-        self.refused("not a color", *ask, "--background", "nothing")
+        self.refused('not a color. Give a name such as white, or "#rrggbb" in quotes.', *ask, "--background", "nothing")
         self.refused("not a color", *ask, "--background", "rgb(300,0,0)")
         self.refused("not a folder or a .ba2", nif, out_png, "--data", nif)
         self.refused("by its path", nif, out_png, "--data", "Some Game - Meshes.ba2")
