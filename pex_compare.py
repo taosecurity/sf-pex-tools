@@ -44,7 +44,8 @@ and by whom it was built (the source file's folder, the user name and the machin
 a "# not compared" line). Instruction order inside a function is always compared as written.
 Two files that match one script name (Scripts/X.pex and X.pex, or names differing only in case) are
 reported as DUPLICATE and not compared; the other scripts still are. So are two files that hold the same script,
-in summary --against. There a script in which two names of one kind are the same is UNREADABLE too.
+in summary --against. There a script in which two properties, variables, struct members or functions have the same
+name is UNREADABLE too.
 Exit codes: 0 all equivalent (dump, summary: everything was read; summary --against: nothing changed, or only
 Debug.Trace calls), 1 differences found (summary --against: a changed or new script), 2 a file could not be read,
 a DUPLICATE name (summary --against: also one that is only in the original), or bad arguments. Also 2: the output

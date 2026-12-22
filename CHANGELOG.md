@@ -33,7 +33,7 @@ The bundled made-up script with read-only properties (part of the output):
   - For two single files with different script names, a script's unchanged calls to its own functions could show as removed and added.
   - An original held by two files that matched none of your scripts was only counted. It is now listed as `DUPLICATE`, with exit code 2.
   - A damaged script could show as a `DUPLICATE` of another file instead of `UNREADABLE`.
-  - A script with two names of one kind the same could count as the same although it had changed. The compiler makes no such script. It is now refused as `UNREADABLE`.
+  - A script in which two properties, variables, struct members or functions have the same name could count as the same although it had changed. The compiler makes no such script. It is now refused as `UNREADABLE`.
   - A heading that differed only in upper or lower case got a `was` line.
   - "The same calls" was said of long calls when only their shown part was the same.
 - `summary --calls refs` missed `InstantDock`, `InstantUndock`, `SnapIntoInteraction` and `TryToInstantDock` (0.3.0 and 0.4.0).

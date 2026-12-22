@@ -147,7 +147,8 @@ on Windows, and the picture tests skip without numpy and Pillow.
   change to its condition isn't shown, and an `If` that holds only `Debug.Trace` lines counts as empty; renaming a
   local variable shows as a change; a game script compiled again without `-release -final` shows the debug calls
   that those options leave out (such as `Debug.TraceStack`) as added; the optimizer cases named here are the common
-  ones, not all. A script in which two names of one kind are the same is `unreadable` (the compiler makes none).
+  ones, not all. A script in which two properties, variables, struct members or functions have the same
+  name is `unreadable` (the compiler makes none).
   A `.pex` edited by hand can hide a change from `--against`: for a script the
   user doesn't trust, use `compare`. `--calls` and `--against` can't be used together.
 
