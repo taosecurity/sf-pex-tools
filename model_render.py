@@ -524,6 +524,7 @@ def _render(args):
         raise ModelError(f"--size {args.size}: it must be {MIN_SIZE} to {MAX_SIZE} pixels")
     try:
         background = ImageColor.getrgb(args.background)[:3]
+        bytes(background)                       # Pillow lets rgb(300,0,0) through
     except ValueError:
         raise ModelError(f"--background {args.background}: not a color. Give a name such as white, or #rrggbb.")
 
@@ -543,7 +544,8 @@ def _render(args):
     else:
         ba2_extract._write_exclusive(out, data.getvalue())
 
-    points = [v for part in drawn for v in part.vertices]
+    # Only what the picture shows: some game meshes hold vertices that no triangle uses.
+    points = [part.vertices[i] for part in drawn for i in {i for t in part.triangles for i in t}]
     size = [max(axis) - min(axis) for axis in zip(*points)]
     if len(solid) < len(parts):
         say(f"note: {len(parts) - len(solid)} decal or glass part(s) left out")

@@ -1431,6 +1431,11 @@ class ModelPictures(Temp):
         self.assertIn("1 part(s), 1 triangles, size 1.00 x 0.00 x 1.00 m", out)
         self.assertIn("view front", out)
 
+    def test_size_ignores_a_vertex_no_triangle_uses(self):
+        stray = nw.mesh([(0, -32767, 0)] + self.UPRIGHT, (1, 2, 3))
+        _, out = self.draw(self.model(meshes=[("made\\up", stray)]), "--size", "64")
+        self.assertIn("size 1.00 x 0.00 x 1.00 m", out)
+
     def test_views(self):
         nif = self.model()
         for view in ("side", "top"):                              # an upright plane is edge-on from these
@@ -1561,6 +1566,7 @@ class ModelPictures(Temp):
         self.refused("64 to 4096", *ask, "--size", "63")
         self.refused("64 to 4096", *ask, "--size", "4097")
         self.refused("not a color", *ask, "--background", "nothing")
+        self.refused("not a color", *ask, "--background", "rgb(300,0,0)")
         self.refused("not a folder or a .ba2", nif, out_png, "--data", nif)
         self.refused("by its path", nif, out_png, "--data", "Some Game - Meshes.ba2")
         self.refused("Make the folder first", nif, os.path.join(self.tmp, "none", "p.png"), "--data", self.tmp)
