@@ -1273,7 +1273,9 @@ def summary_against(path, original, as_json):
             for sign, c, n in f["calls"]:
                 say(f"    {sign} {c['text']}  [{c['script']}.{c['function']}]" + (f"  x{n}" if n > 1 else ""))
             if f["change"] == "changed" and not f["calls"] and _comparable(f["old"]) != _comparable(f["new"]):
-                say("    the same calls: a value, a condition or the order changed")
+                cut = any(c["text"].endswith("...") for c in f["new"]["calls"])  # by _clip; a whole call ends with ")"
+                say("    the same calls" + (f" in their first {MAX_TEXT - 3} characters" if cut else "")
+                    + ": a value, a condition or the order changed")
         if r.get("only_traces"):
             say(f"  {_n(r['only_traces'], 'function')} changed only in Debug.Trace calls")
     return status

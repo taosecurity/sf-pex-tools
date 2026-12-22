@@ -797,6 +797,17 @@ CHANGED: PexDoor.pex
     + DoorQuest.SetStage(101)  [quest.SetStage]
 """))
 
+    def test_a_change_after_the_part_of_a_call_that_is_shown(self):
+        old, new = (self.write(f"{end}.pex", with_strings(read(self.door(self.OLD)), {"moved": "x" * 491 + end}))
+                    for end in ("old", "new"))
+        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (1, """\
+1 script: 1 changed
+
+CHANGED: new.pex
+  changed event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    the same calls in their first 497 characters: a value, a condition or the order changed
+"""))
+
     def test_one_script_against_a_folder_is_found_by_its_own_name(self):
         path = self.write("copied.pex", read(self.door(self.NEW)))
         code, out, _ = run(pc.main, "summary", path, "--against", self.OLD)
