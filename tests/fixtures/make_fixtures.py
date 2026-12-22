@@ -13,7 +13,7 @@ differ) and src/v2 once (pex/b: one changed constant in Alpha, one added comment
 compiles src/summary once (pex/summary: two scripts for the `summary` tests, one the parent of the other) and
 src/summary-changed twice (pex/summary-changed, and pex/summary-changed-optimized with -optimize) and
 src/array-type once (pex/array-type), src/details once with -optimize (pex/details) and src/details-changed once
-(pex/details-changed), src/read-only once (pex/read-only) and src/renamed once (pex/renamed: one script under two names),
+(pex/details-changed), and src/read-only once (pex/read-only),
 then packs pex/a1 into a1.ba2 and pex/b into b.ba2 with Archive2, and prints the SHA-256 of every file.
 """
 import argparse
@@ -72,7 +72,6 @@ def main():
     for name, extra in (("details", ("-optimize",)), ("details-changed", ())):
         compile_set(a.tools, a.imports, os.path.join(HERE, "src", name), os.path.join(pex, name), ("Lamp",), extra)
     compile_set(a.tools, a.imports, os.path.join(HERE, "src", "read-only"), os.path.join(pex, "read-only"), ("Sign",))
-    compile_set(a.tools, a.imports, os.path.join(HERE, "src", "renamed"), os.path.join(pex, "renamed"), ("Lantern", "Torch"))
     pack(a.tools, os.path.join(pex, "a1"), os.path.join(HERE, "a1.ba2"))
     pack(a.tools, os.path.join(pex, "b"), os.path.join(HERE, "b.ba2"))
     for root, _, names in os.walk(HERE):

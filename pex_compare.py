@@ -955,8 +955,6 @@ def _show_matches(found, wanted, result, first, as_json):
 
 # ---------------------------------------------------------------- what changed from another version
 RUNS_CODE = {"callmethod", "callstatic", "callparent", "try_lock_guards"}  # kept even when only a trace used the result
-TYPE_AT = {"callstatic": 0, "is": 2}  # which argument is a script or a type
-CUSTOM_EVENT_CALLS = {"sendcustomevent", "registerforcustomevent", "unregisterforcustomevent"}
 JUMPS = {"jmp": 0, "jmpt": 1, "jmpf": 1}  # which argument says how far
 
 
@@ -1132,7 +1130,8 @@ def _comparable(fn):
 
 def _parts(obj):
     """Everything a script has besides code, as {what it is: (value to compare, line to show, flags)}."""
-    parts = {("script",): (obj["extends"].lower(), f"extends {obj['extends']}", obj["flags"]),
+    parts = {("name",): (obj["name"].lower(), f"script {obj['name']}", None),  # two single files can differ in it
+             ("script",): (obj["extends"].lower(), f"extends {obj['extends']}", obj["flags"]),
              ("state",): (obj["autostate"].lower(), f"auto state {obj['autostate'] or '(none)'}", None)}
     properties, variables = _with_defaults(obj)
     rows = [("property", p["name"], p, v) for p, v in properties]
@@ -1167,7 +1166,7 @@ def _changed_parts(old, new):
 
 def _changed_calls(old, new):
     """[("-" or "+", call, count)]: the calls, with their arguments, that only one of two functions makes, or makes
-    more often."""
+    more often"""
     sides = []
     for fn in (old, new):
         calls = {}  # (the call as text, the script that has the function), in lower case -> [the call, count]
@@ -1203,29 +1202,6 @@ def _changed_functions(old, new):
     return rows, only_traces
 
 
-def _rename(obj, name):
-    """Gives a script another name, also where its code names the script's own type, so that two single files of
-    different script names can be compared: the type itself, arrays of it, its structs (lamp#part), its handlers of
-    its own events (::remote_Lamp_OnLit) and its custom events ("lamp_Lit")."""
-    def renamed(text, before="", after=r"$|[\[#]"):
-        return re.sub(f"^({before}){re.escape(obj['name'])}(?={after})", lambda m: m[1] + name, text, flags=re.I)
-
-    for x in obj["properties"] + obj["variables"] + obj["members"]:
-        x["type"] = renamed(x["type"])
-    for fn in obj["functions"]:
-        fn["name"] = renamed(fn["name"], "::remote_", "_")
-        fn["returns"] = renamed(fn["returns"])
-        fn["params"], fn["locals"] = ([(n, renamed(ty)) for n, ty in fn[k]] for k in ("params", "locals"))
-        for op, args in fn["code"]:
-            custom = op == "callmethod" and str(args[0][1]).lower() in CUSTOM_EVENT_CALLS
-            for n, (kind, v) in enumerate(args):
-                if kind == "ident" and n == TYPE_AT.get(op):
-                    args[n] = (kind, renamed(v))
-                elif kind == "str" and custom:
-                    args[n] = (kind, renamed(v, after="_"))
-    obj["name"] = name
-
-
 def _by_script_name(found):
     """The scripts of one place, keyed by the name each has inside, so any folder of them can be given. One that
     couldn't be read keeps its path as the key, unless another file holds the script of that name."""
@@ -1245,13 +1221,8 @@ def _by_script_name(found):
 def summary_against(path, original, as_json):
     """`summary --against`: what the scripts in `path` changed from the ones of the same name in `original`."""
     (new, new_single), (old, old_single) = _read_scripts(path, True), _read_scripts(original, True)
-    old_name = None  # of a single script that is compared with one of another name
     if new_single and old_single:
         old = dict(zip(new, old.values()))
-        x, y = ([o for s in side.values() for o in s.get("objects", [])] for side in (old, new))
-        if (len(x), len(y)) == (1, 1) and x[0]["name"].lower() != y[0]["name"].lower():
-            old_name = x[0]["name"]
-            _rename(x[0], y[0]["name"])
     elif old_single:
         raise ValueError(f"{original} is one script, so give one script to compare with it, not {path}")
     else:
@@ -1276,8 +1247,6 @@ def summary_against(path, original, as_json):
             r.update({"status": "unreadable", "error": "a file that doesn't hold exactly one script can't be compared"})
         elif was:
             r["parts"] = _changed_parts(was["objects"][0], s["objects"][0])
-            if old_name is not None:
-                r["parts"][:0] = [("-", f"script {old_name}"), ("+", f"script {s['objects'][0]['name']}")]
             r["functions"], r["only_traces"] = _changed_functions(was["objects"][0], s["objects"][0])
             r["status"] = "changed" if r["parts"] or r["functions"] else "only-traces" if r["only_traces"] else "same"
         log(f"compared {s['script']}: {r['status']}")

@@ -281,8 +281,7 @@ python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x8
   `UNREADABLE`, because one could hide the other. The compiler makes no such script, and `summary` without
   `--against` still lists it.
 - Two single files are always compared with each other. If the original is one `.pex` file, give one `.pex` file
-  to compare with it. If their scripts have different names, the two names count as the same script, and the lines
-  that show the original's code use the new name.
+  to compare with it.
 - `--calls` can't be used together with `--against`.
 - The exit code is 0 if nothing changed or only `Debug.Trace` calls did, 1 if a script changed or is new, and 2
   if a script couldn't be read or a name is a `DUPLICATE`.
@@ -299,6 +298,8 @@ Known limits of `--against`:
   `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).
 - An `If` with nothing in it, or only `Debug.Trace` lines, is left out, so a change to its condition isn't shown.
 - Renaming a local variable shows as a change.
+- If two single files hold scripts of different names, whatever names the script's own type shows as changed too, such
+  as a property of that type or a call to one of its own functions. The two lines show the two names.
 - The game's scripts were compiled with `-release -final`. If you compile one of them again without these options,
   the debug calls that they leave out, such as `Debug.TraceStack`, show as added.
 - The optimizer differences above are the common ones, not all of them.

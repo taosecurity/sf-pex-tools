@@ -609,45 +609,18 @@ CHANGED: Gate.pex
   + script SfPexToolsTest:Gate
 """))
 
-    def test_two_files_that_hold_one_script_under_two_names(self):
-        """Lantern and Torch name their own type in every way there is: only the script's name is a change."""
-        folder = os.path.join(PEX, "renamed", "SfPexToolsTest")
-        old, new = os.path.join(folder, "Lantern.pex"), os.path.join(folder, "Torch.pex")
-        for a, b in ((old, new), (new, old)):
-            was, now = (os.path.basename(p)[:-4] for p in (a, b))
-            self.assertEqual(run(pc.main, "summary", b, "--against", a)[:2], (1, (
-                f"1 script: 1 changed\n\nCHANGED: {now}.pex\n"
-                f"  - script SfPexToolsTest:{was}\n  + script SfPexToolsTest:{now}\n")))
-
-    def test_a_real_change_beside_a_new_script_name(self):
-        folder = os.path.join(PEX, "renamed", "SfPexToolsTest")
-        old = os.path.join(folder, "Lantern.pex")
-        new = self.write("Gate.pex", with_strings(read(os.path.join(folder, "Torch.pex")), {
-            "Half": "Third", "sfpextoolstest:torch_Dimmed": "sfpextoolstest:torch_Gone"}))
+    def test_two_script_names_are_two_types(self):
+        """What names the script's own type shows as changed too, with both names, and hides nothing."""
+        old = os.path.join(PEX, "details", "SfPexToolsTest", "Lamp.pex")
+        new = self.write("Gate.pex", with_strings(read(old), {"SfPexToolsTest:Lamp": "SfPexToolsTest:Gate",
+                                                              "IsDisabled": "IsDeleted"}))
         code, out, _ = run(pc.main, "summary", new, "--against", old)
         self.assertEqual(code, 1)
-        self.assertIn("    - SfPexToolsTest:Torch.Half(8)  [SfPexToolsTest:Torch.Half]\n", out)
-        self.assertIn("    + SfPexToolsTest:Torch.Third(8)  [SfPexToolsTest:Torch.Third]\n", out)
-        self.assertIn('    - SendCustomEvent("SfPexToolsTest:Torch_Dimmed", None)', out)
-        self.assertIn('    + SendCustomEvent("sfpextoolstest:torch_Gone", None)', out)
-        self.assertNotIn("Follow", out)  # the function that nobody touched
-
-    def test_a_new_script_name_changes_only_types(self):
-        """A variable or a text that is spelled like the script's name isn't its type, so it stays."""
-        obj = {"name": "Lamp", "members": [], "properties": [{"name": "Lamp", "type": "Lamp[]"}],
-               "variables": [{"name": "Lamp", "type": "LampPost"}],
-               "functions": [{"name": "Lamp_Lit", "returns": "lamp#part", "params": [("Lamp", "Lamp")], "locals": [],
-                              "code": [("callmethod", [("ident", "SetName"), ("ident", "self"), ("ident", "Lamp"),
-                                                       ("str", "Lamp"), ("str", "lamp_Lit")]),
-                                       ("callstatic", [("ident", "LAMP"), ("ident", "Lamp"), ("ident", "Lamp")])]}]}
-        pc._rename(obj, "Gate")
-        self.assertEqual(obj, {
-            "name": "Gate", "members": [], "properties": [{"name": "Lamp", "type": "Gate[]"}],
-            "variables": [{"name": "Lamp", "type": "LampPost"}],
-            "functions": [{"name": "Lamp_Lit", "returns": "Gate#part", "params": [("Lamp", "Gate")], "locals": [],
-                           "code": [("callmethod", [("ident", "SetName"), ("ident", "self"), ("ident", "Lamp"),
-                                                    ("str", "Lamp"), ("str", "lamp_Lit")]),
-                                    ("callstatic", [("ident", "Gate"), ("ident", "Lamp"), ("ident", "Lamp")])]}]})
+        self.assertIn("  - script SfPexToolsTest:Lamp\n  + script SfPexToolsTest:Gate\n", out)
+        self.assertIn("    - Blink(2.0, (left > 1) || akRef.IsDisabled())  [SfPexToolsTest:Lamp.Blink]\n", out)
+        self.assertIn("    + Blink(2.0, (left > 1) || akRef.IsDeleted())  [SfPexToolsTest:Gate.Blink]\n", out)
+        for sign, name in (("-", "Lamp"), ("+", "Gate")):  # a call that nobody touched, in the same function
+            self.assertRegex(out, rf"\n    \{sign} Blink\(5\.0.*\[SfPexToolsTest:{name}\.Blink\]\n")
 
     def test_the_compilers_optimizer_changes_nothing(self):
         code, out, _ = run(pc.main, "compare", self.NEW, self.OPTIMIZED)
