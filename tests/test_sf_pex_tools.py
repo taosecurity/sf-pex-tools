@@ -1819,11 +1819,14 @@ class CommandLine(unittest.TestCase):
                            capture_output=True, text=True, cwd=tempfile.gettempdir())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def closed_early(self, tool, *args):
-        """(exit code, stderr) of a tool whose output nobody reads any more, as after `| head -5`."""
+    def closed_early(self, tool, *args, both=False):
+        """(exit code, stderr) of a tool whose output nobody reads any more, as after `| head -5`, or with `both` after
+        `2>&1 | head -5`."""
         p = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, tool), *args], stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE)
+                             stderr=subprocess.STDOUT if both else subprocess.PIPE)
         p.stdout.close()
+        if both:
+            return p.wait(), ""
         err = p.stderr.read().decode()
         p.stderr.close()
         return p.wait(), err
@@ -1843,6 +1846,17 @@ class CommandLine(unittest.TestCase):
                          ["ba2_extract.py", "list", big], ["ba2_extract.py", "list", os.path.join(FIX, "a1.ba2")],
                          ["model_render.py", "--help"]):
                 self.assertEqual(self.closed_early(*args), (2, ""), args)
+
+    def test_a_closed_pipe_that_also_has_the_messages_gives_the_same_exit_code(self):
+        with tempfile.TemporaryDirectory(prefix="sfpextest-") as tmp:
+            big = os.path.join(tmp, "big.ba2")
+            with open(big, "wb") as f:
+                f.write(writer.gnrl([(f"made/{'x' * 90}{i}.txt", b"x") for i in range(300)]))
+            for args in (["ba2_extract.py", "extract", big, os.path.join(tmp, "out")],
+                         ["ba2_extract.py", "list", big, "--verbose"],
+                         ["pex_compare.py", "summary", PEX, "--verbose"], ["pex_compare.py", "summary", tmp],
+                         ["pex_compare.py", "no-such-command"], ["model_render.py", tmp, tmp, "--verbose"]):
+                self.assertEqual(self.closed_early(*args, both=True)[0], 2, args)
 
     def test_output_that_cant_be_written_at_the_end_is_an_error(self):
         class FullDisk(io.StringIO):

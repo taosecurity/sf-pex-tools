@@ -226,7 +226,8 @@ on Windows, and the picture tests skip without numpy and Pillow.
   picture was written, 2 bad arguments, a missing package or a model that can't be read. A `diff` line with
   `stated sizes` doesn't prove the file unpacks; use `extract` or `pex_compare.py compare` to check that. All three
   scripts also exit with 2 when their output is closed before all of it was printed (`| head -5`), without a message
-  (`extract` says that it stopped). Don't read that 2 as a damaged file.
+  (`extract` says so when it had to stop, unless `2>&1` sent its messages into the same pipe). Don't read that 2 as a
+  damaged file.
 - **Log:** only when asked: `--verbose` to stderr, or `--log FILE`, which adds to the end of FILE.
 
 ## 7. Limits

@@ -488,7 +488,8 @@ commands.
 that can't be read.
 
 All three scripts also exit with 2 when their output is closed before all of it was printed, as `| head -5` does.
-They end without a message, except that `extract` says that it stopped, because files may be missing.
+They end without a message, except `extract` when it had to stop, because files may be missing (after `2>&1 | head -5`
+that message is cut off too).
 
 ## Logging
 

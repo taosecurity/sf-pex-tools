@@ -55,8 +55,9 @@ def write_out(text, out, end="\n", flush=False):
     try:
         print(text, file=out, end=end, flush=flush)
     except OSError as e:
-        if out is sys.stdout and (e.errno == errno.EPIPE or os.name == "nt" and e.errno == errno.EINVAL):
-            log("stopped: what reads the output closed it")
+        if out in (sys.stdout, sys.stderr) and (e.errno == errno.EPIPE or os.name == "nt" and e.errno == errno.EINVAL):
+            if out is sys.stdout:
+                log("stopped: what reads the output closed it")
             raise ReaderGone from None
         raise
 
@@ -75,7 +76,10 @@ def run(main):
     except (ReaderGone, OSError) as e:
         if isinstance(e, OSError):  # such as a full disk, when the last of the output is written to a file
             say(f"error: {e}", file=sys.stderr)
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # for what Python still holds back
+        nowhere = os.open(os.devnull, os.O_WRONLY)  # for what Python still holds back
+        os.dup2(nowhere, sys.stdout.fileno())
+        if isinstance(e, ReaderGone) and sys.stderr:  # after `2>&1 | head -5` nobody reads the messages either
+            os.dup2(nowhere, sys.stderr.fileno())
         return 2
 
 
@@ -93,7 +97,7 @@ def say(text, file=None):
 
 def log(msg):
     if LOG:
-        print(clean(msg), file=LOG, flush=True)
+        write_out(clean(msg), LOG, flush=True)
 
 
 class BA2Error(Exception):
