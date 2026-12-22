@@ -120,9 +120,9 @@ test skips on Windows.
   Known limits of `--against`: a script's own trace function counts as a call (only `Debug.Trace` is left out); a
   function called inside a trace line shows as an added or removed call, but a property read there, or whose
   value nothing uses, doesn't, even if it has its own `Get` function; when only one side was optimized,
-  `x = !(a == b)`, `x = a && x` and plain values worked out beforehand (`2 + 3`, `"a" + 5`, `2.7 as Int`, `SetName(7)` stored as `SetName("7")`) can show as
-  changed; an `If` with nothing in it is left out, so a change to its condition isn't shown. `--calls` and
-  `--against` can't be used together.
+  `x = !(a == b)`, `x = a && x` and plain values worked out beforehand (`2 + 3`, `"a" + 5`, `2.7 as Int`,
+  `SetName(7)` stored as `SetName("7")`) can show as changed; an `If` with nothing in it is left out, so a
+  change to its condition isn't shown. `--calls` and `--against` can't be used together.
 
 - List an archive's files, optionally only paths that contain some text:
 
