@@ -242,8 +242,10 @@ on Windows, and the picture tests skip without numpy and Pillow.
 - Skyrim (big-endian) scripts and BSA archives aren't supported.
 - A `.pex` doesn't store a parameter's default value, a custom event's name, or `Private`, `Protected`, `DebugOnly`
   or `BetaOnly` on a function: `compare` says `same` when only these changed in a script's source.
-  Exception: a call that leaves the argument out stores the default value, so a script with such a call, even to its
-  own function, is `DIFFERENT` once it is compiled with the new default.
+  Exceptions, for a script that calls the function, even its own: a call that leaves the argument out stores the
+  default value, so the script is `DIFFERENT` once it is compiled with the new default; and the compiler leaves out
+  calls to a `DebugOnly` function with `-release` and to a `BetaOnly` one with `-final`, so adding or removing that
+  flag is `DIFFERENT` in a script compiled with that option.
 - `compare` takes two files, or two collections (folders or archives). To compare one script from an archive,
   extract it first (`summary --against` can take one `.pex` against an archive).
 - The game's own scripts and archives belong to Bethesda. Never put extracted game files in a repository, a
