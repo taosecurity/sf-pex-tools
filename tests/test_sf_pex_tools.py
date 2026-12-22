@@ -609,6 +609,15 @@ CHANGED: Gate.pex
   + script SfPexToolsTest:Gate
 """))
 
+    def test_a_renamed_scripts_calls_to_its_own_functions_are_the_same(self):
+        old = os.path.join(PEX, "details", "SfPexToolsTest", "Lamp.pex")
+        new = self.write("Gate.pex", with_strings(read(old), {"SfPexToolsTest:Lamp": "SfPexToolsTest:Gate",
+                                                              "IsDisabled": "IsDeleted"}))
+        code, out, _ = run(pc.main, "summary", new, "--against", old)
+        self.assertEqual(code, 1)
+        self.assertIn("    + Blink(2.0, (left > 1) || akRef.IsDeleted())  [SfPexToolsTest:Gate.Blink]\n", out)
+        self.assertNotIn("Blink(5.0", out)  # the call that nobody touched
+
     def test_the_compilers_optimizer_changes_nothing(self):
         code, out, _ = run(pc.main, "compare", self.NEW, self.OPTIMIZED)
         self.assertIn("DIFFERENT: SfPexToolsTest/Window.pex", out)

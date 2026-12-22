@@ -1163,14 +1163,18 @@ def _changed_parts(old, new):
     return rows
 
 
-def _changed_calls(old, new):
+def _changed_calls(old, new, old_name, new_name):
     """[("-" or "+", call, count)]: the calls, with their arguments, that only one of two functions makes, or makes
-    more often"""
+    more often. Two single files can be scripts of different names, so a script's call to its own function counts as
+    the same call in both."""
     sides = []
-    for fn in (old, new):
+    for fn, name in ((old, old_name), (new, new_name)):
         calls = {}  # (the call as text, the script that has the function), in lower case -> [the call, count]
         for c in fn["calls"] if fn else ():
-            calls.setdefault((c["text"].lower(), c["script"].lower()), [c, 0])[1] += 1
+            text, script = c["text"].lower(), c["script"].lower()
+            if script == name.lower() and text.startswith(c["function"].lower() + "("):  # nothing before it: Self
+                script = "self"
+            calls.setdefault((text, script), [c, 0])[1] += 1
         sides.append(calls)
     rows = []
     for sign, mine, other in (("-", *sides), ("+", *reversed(sides))):
@@ -1197,7 +1201,7 @@ def _changed_functions(old, new):
             only_traces += x["traces"] != y["traces"]
             continue
         rows.append({"change": "changed" if x and y else "added" if y else "removed", "old": x, "new": y,
-                     "calls": _changed_calls(x, y)})
+                     "calls": _changed_calls(x, y, old["name"], new["name"])})
     return rows, only_traces
 
 
