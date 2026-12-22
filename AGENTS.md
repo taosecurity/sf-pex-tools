@@ -1,7 +1,7 @@
 # AGENTS.md: sf-pex-tools for AI assistants
 
 Plain steps for an AI assistant helping someone use sf-pex-tools. Every command here was run once on
-sf-pex-tools 0.5.0 before release. The [README](README.md) has the full description.
+sf-pex-tools 0.5.1 before release. The [README](README.md) has the full description.
 
 ## 1. What it is for
 
@@ -32,12 +32,12 @@ Champollion) or to pack archives (use the Creation Kit's Archive2).
 
 ## 3. Install
 
-Download `sf-pex-tools-0.5.0.zip` from https://github.com/taosecurity/sf-pex-tools/releases and check it against
+Download `sf-pex-tools-0.5.1.zip` from https://github.com/taosecurity/sf-pex-tools/releases and check it against
 the `.sha256` file:
 
-    certutil -hashfile sf-pex-tools-0.5.0.zip SHA256
+    certutil -hashfile sf-pex-tools-0.5.1.zip SHA256
 
-On Linux: `sha256sum -c sf-pex-tools-0.5.0.zip.sha256`. Unpack it anywhere, and keep the three scripts in the
+On Linux: `sha256sum -c sf-pex-tools-0.5.1.zip.sha256`. Unpack it anywhere, and keep the three scripts in the
 same folder. For LZ4 archives only:
 
     python -m pip install lz4==4.4.5
@@ -102,7 +102,8 @@ on Windows, and the picture tests skip without numpy and Pillow.
       python -I pex_compare.py summary tests/fixtures/pex/summary-changed --against tests/fixtures/pex/summary
 
   For the game's own scripts, give the full path to `Starfield - Misc.ba2` after `--against`.
-  Scripts are matched by the name inside them, so any folder that holds them works. If the original is one `.pex`,
+  Scripts are matched by the name inside them, so any folder that holds them works (one limit: `Foo.pex` beside
+  `Scripts/Foo.pex` in one folder is a `duplicate`, even if the second is `Scripts:Foo` inside). If the original is one `.pex`,
   the first path must be one `.pex` too.
 
 - Either `summary` as JSON:
@@ -126,8 +127,9 @@ on Windows, and the picture tests skip without numpy and Pillow.
     `scripts`: `{"script", "status"}` where status is
     `changed`, `new`, `only-traces`, `same`, `unreadable` or `duplicate` (the last two with `error`). A script
     that was compared also has `parts` (`change`, `line`), `functions` (the function's fields, then `change`,
-    `heading`, `old_heading` and `calls` with `change`, `script`, `function`, `text`, `count`) and `only_traces`
-    (how many functions differ only in trace calls). For two single files whose scripts have different names, the
+    `heading`, `old_heading`, `calls_cut` and `calls` with `change`, `script`, `function`, `text`, `count`) and
+    `only_traces` (how many functions differ only in trace calls). `calls_cut` is true when the text of a call in
+    either version of the function was cut at 497 characters, so calls were compared only that far. For two single files whose scripts have different names, the
     first two `parts` lines hold both names, and whatever names the script's own type shows as changed too.
   - A handler for another script's event has the name `::remote_<type>_<event>` in JSON.
 
@@ -238,6 +240,8 @@ on Windows, and the picture tests skip without numpy and Pillow.
   given as the `extract` output folder or in the picture's or `--log` file's path. Don't do that.
 - It makes no network connections and uploads nothing.
 - Skyrim (big-endian) scripts and BSA archives aren't supported.
+- A `.pex` doesn't store a parameter's default value, a custom event's name, or `Private`, `Protected`, `DebugOnly`
+  or `BetaOnly` on a function: `compare` says `same` when only these changed in a script's source.
 - `compare` takes two files, or two collections (folders or archives). To compare one script from an archive,
   extract it first (`summary --against` can take one `.pex` against an archive).
 - The game's own scripts and archives belong to Bethesda. Never put extracted game files in a repository, a

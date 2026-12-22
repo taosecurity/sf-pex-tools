@@ -3,7 +3,7 @@
 """Build the release zip and its SHA-256 checksum file.
 
   python -I build_release.py                 build dist/sf-pex-tools-<version>.zip (+ .sha256)
-  python -I build_release.py --tag v0.5.0    the same, but first check that the tag matches the three scripts'
+  python -I build_release.py --tag v0.5.1    the same, but first check that the tag matches the three scripts'
                                              VERSION and that CHANGELOG.md has a dated entry for it
 
 Also writes build/release-notes.md (the CHANGELOG entry), used as the GitHub release text.

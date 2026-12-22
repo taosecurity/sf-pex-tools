@@ -828,6 +828,17 @@ A/Scripts/SfPexToolsTest/PexDoor.pex, B/Scripts/SfPexToolsTest/PexDoor.pex)
             with self.subTest(new=new, old=old):
                 self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (0, "2 scripts: 2 the same\n"))
 
+    def test_foo_beside_scripts_foo_in_one_folder_is_a_duplicate_by_path(self):
+        """A documented limit (README): files are told apart by path before the name inside is read."""
+        name = "SfPexToolsTest:PexDoor"
+        plain = read(self.door(self.OLD))
+        self.write("flat/SfPexToolsTest/PexDoor.pex", plain)
+        self.write("flat/Scripts/SfPexToolsTest/PexDoor.pex", with_strings(plain, {name: f"Scripts:{name}"}))
+        flat = os.path.join(self.tmp, "flat")
+        code, out, _ = run(pc.main, "summary", flat, "--against", flat)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("1 script: 1 duplicate\n"), out)
+
     def test_a_mod_folder_with_data_scripts(self):
         mod = os.path.join(self.tmp, "mod")
         shutil.copytree(self.OLD, os.path.join(mod, "Data", "Scripts"))
