@@ -400,7 +400,8 @@ python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2
 - "front" is the side that faces +Y, the way actors face. Some furniture faces the other way.
 - It is a shape picture, not a game screenshot: one gray, no textures. Decals and see-through glass are left out
   and counted, told by the material's name: a path with `decal`; or a file name with `glass`, or with `clear` or
-  `transparent` in a glass folder, and no `opaque` in the path (`fiberglass` and `hourglass` don't count as glass).
+  `transparent` in a glass folder, and no `opaque` in the path. Names that only happen to hold the word don't count:
+  `fiberglass`, `hourglass`, `ScienceGlass` (lab glassware), magnifying glass, `eyeglass`, `sunglass`, `spyglass`.
   Hidden objects and editor markers are not drawn. Skinned parts (clothing, bodies) are drawn as stored, without a
   skeleton.
 - It reads Starfield models with their geometry in `.mesh` files. A model that keeps its geometry inside the

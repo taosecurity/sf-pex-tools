@@ -17,6 +17,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -1348,6 +1349,14 @@ class ModelReader(Temp):
                      "glass\\GlassOpaque01", "PlasticFiberGlass01", "glass/Liquid01"):
             self.assertFalse(mr._left_out(f"mats\\{name}.mat"), name)
 
+    def test_an_object_or_set_named_glass_is_not_glass(self):
+        for name in ("lab\\ScienceGlassPlastic01", "lab\\ScienceGlassLiquid02", "desk\\MagnifyingGlassDesktop01",
+                     "a\\Magnifying_Glass_Handle", "a\\EyeGlasses_Frame", "a\\SunGlasses_Frame", "a\\SpyGlass_Brass"):
+            self.assertFalse(mr._left_out(f"mats\\{name}.mat"), name)
+        for name in ("lab\\ScienceGlass_GlassClean01", "desk\\MagnifyingGlass_LensGlass", "a\\SunGlasses_Glass",
+                     "lab\\ScienceGlassDecal01"):
+            self.assertTrue(mr._left_out(f"mats\\{name}.mat"), name)
+
     def test_command_without_the_packages_says_what_to_install(self):
         nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
         out_png = os.path.join(self.tmp, "p.png")
@@ -1357,6 +1366,16 @@ class ModelReader(Temp):
         self.assertIn("python -m pip install numpy==2.4.6 pillow==13.0.0", err)
         self.assertEqual(len(err.strip().splitlines()), 1, err)
         self.assertFalse(os.path.exists(out_png))
+
+    def test_the_install_line_says_when_user_packages_are_hidden(self):
+        nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
+        for hidden in (1, 0):                                   # python -I sets no_user_site
+            with mock.patch.dict(sys.modules, {"numpy": None}), \
+                    mock.patch.object(sys, "flags", types.SimpleNamespace(no_user_site=hidden)):
+                code, _, err = run(mr.main, nif, os.path.join(self.tmp, "p.png"), "--data", self.tmp)
+            self.assertEqual(code, 2, err)
+            self.assertEqual("run without -I" in err, bool(hidden), err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
 
     def test_isolated_mode_finds_its_sibling(self):
         r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "model_render.py"), "--version"],
@@ -1493,8 +1512,7 @@ class ModelPictures(Temp):
         bad = self.write("data/Some - Main.ba2", b"")
         out_png = os.path.join(self.tmp, "p.png")
         self.refused("Some - Main.ba2", nif, out_png, "--data", os.path.dirname(bad))
-        self.refused("Move it out of the folder, or name the archives to search with --data", nif, out_png,
-                     "--data", os.path.dirname(bad))
+        self.refused("Move it out of the folder, then run again.", nif, out_png, "--data", os.path.dirname(bad))
 
     def test_an_odd_size_sheet_is_the_size_asked(self):
         sheet, out = self.draw(self.model(), "--view", "all", "--size", "255")

@@ -20,7 +20,8 @@ existing picture); --verbose (log to stderr); --log <file> (log to a file).
 
 It is a shape picture, not a game screenshot: one gray, no textures. Decals and see-through glass are left out
 and counted, told by the material's name: a path with decal; or a file name with glass, or with clear or
-transparent in a glass folder, and no opaque in the path (fiberglass and hourglass don't count as glass).
+transparent in a glass folder, and no opaque in the path. Names that only happen to hold the word don't count:
+fiberglass, hourglass, ScienceGlass (lab glassware), magnifying glass, eyeglass, sunglass, spyglass.
 Skipped: hidden objects, editor markers (anything with EditorMarker
 in its name), and every child of a switch node but the active one. Skinned parts are drawn as stored (no
 skeleton). Starfield models only, with their geometry in .mesh files.
@@ -34,6 +35,7 @@ import importlib.util
 import io
 import math
 import os
+import re
 import struct
 import sys
 from collections import namedtuple
@@ -60,6 +62,9 @@ MAX_TRIANGLES = 2_000_000         # one model
 MAX_VERTICES = 6_000_000          # one model
 MAX_MESH_VERTICES = 65536         # triangle corners are 16-bit, so no triangle can use more
 MIN_SIZE, MAX_SIZE = 64, 4096     # picture side in pixels
+
+# Objects and sets named "glass" that have solid parts: a magnifying glass's handle, a ScienceGlass bottle's cap.
+_NOT_GLASS = re.compile(r"(fiber|hour|science|magnifying|eye|sun|spy)[ _]?glass")
 
 # name -> (yaw, pitch) in degrees. Yaw 180 looks along -Y, at the side that faces +Y.
 VIEWS = {"three-quarter": (210, 20), "front": (180, 0), "side": (90, 0), "top": (180, 90)}
@@ -356,7 +361,7 @@ class GameFiles:
         except ba2_extract.BA2Error as e:
             if path in self.places:                     # named with --data
                 raise
-            raise ModelError(f"{e}. Move it out of the folder, or name the archives to search with --data.")
+            raise ModelError(f"{e}. Move it out of the folder, then run again.")
         kept = 0
         for e in archive.entries:
             if e["key"].startswith(("MESHES/", "GEOMETRIES/")) and e["key"] not in self._packed:
@@ -415,7 +420,9 @@ def _imaging():
         import numpy
         from PIL import Image, ImageColor, ImageDraw, ImageFont
     except ImportError:
-        raise ModelError(INSTALL)
+        hidden = ("  If pip says they are already there, run without -I, which hides packages installed for your "
+                  "account only.") if sys.flags.no_user_site else ""
+        raise ModelError(INSTALL + hidden)
     return numpy, Image, ImageColor, ImageDraw, ImageFont
 
 
@@ -494,8 +501,9 @@ def draw(parts, view, size, background):
 
 def _left_out(material):
     """A decal or see-through glass, by the material's name. Glass is told by the file name, since the game also
-    keeps solid things in folders called glass; opaque glass, fiberglass and an hourglass's case are drawn."""
-    name = material.lower().replace("/", "\\").replace("fiberglass", "").replace("hourglass", "")
+    keeps solid things in folders called glass; opaque glass is drawn, and so is a part whose name only happens to
+    hold the word (NOT_GLASS)."""
+    name = _NOT_GLASS.sub("", material.lower().replace("/", "\\"))
     file = name.rsplit("\\", 1)[-1]
     glass = "glass" in file or ("glass" in name and ("clear" in file or "transparent" in file))
     return "decal" in name or (glass and "opaque" not in name)
