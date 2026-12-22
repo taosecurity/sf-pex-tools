@@ -277,6 +277,139 @@ class PexCompare(Temp):
         self.assertEqual(run(pc.main, "--version")[0], 0)
 
 
+class Summary(Temp):
+    """`summary` on tests/fixtures/src/summary: PexDoor extends PexDoorBase, so the expected lines can be read there."""
+    DOORS = os.path.join(PEX, "summary")
+
+    def test_folder_lists_every_script_after_one_total(self):
+        code, out, err = run(pc.main, "summary", self.DOORS)
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "2 scripts, 4 events, 3 functions, 3 calls to their own functions, 12 calls to others")
+        self.assertEqual(lines[2], "       2  quest.SetStage  (in 1 script)")  # the most called function first
+        text = """\
+SfPexToolsTest/PexDoor.pex: SfPexToolsTest:PexDoor extends SfPexToolsTest:PexDoorBase
+  property quest DoorQuest
+  variable Int[] Codes
+  event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    ObjectReference.MoveTo
+    SfPexToolsTest:PexDoorBase.Note
+  event OnLoad()
+    game.GetPlayer
+    ObjectReference.RegisterForRemoteEvent
+    ObjectReference.StartTimer
+  event OnTimer(Int aiTimerID)
+    ObjectReference.SetOpen
+    quest.SetStage  x2
+  event OnActivate(objectreference akActionRef)  (state Locked)
+    SfPexToolsTest:PexDoorBase.Note
+  function CleanUp()
+    SfPexToolsTest:PexDoorBase.CleanUp
+    ObjectReference.GetFormID
+    debug.ExecuteConsole
+
+SfPexToolsTest/PexDoorBase.pex: SfPexToolsTest:PexDoorBase extends ObjectReference
+  property Float Delay = 0.1
+  property ObjectReference Marker
+  property Int OpenStage = 20  const
+  function CleanUp()
+    ObjectReference.DisableNoWait
+    ObjectReference.Delete
+  function Note(String asText)
+    debug.Trace
+"""
+        self.assertTrue(out.endswith(text), out)
+
+    def test_defaults_states_and_property_code(self):
+        code, out, _ = run(pc.main, "summary", os.path.join(FIX, "a1.ba2"))
+        self.assertEqual(code, 0)
+        for line in ('  property String Label = "alpha"', "  property Int MaxCount = 5  const", "  property Int Limit = 3",
+                     "  variable Int SeenCount = 0", "  property get Seen", "  function Note(String asName)  (state Full)"):
+            self.assertIn(line, out.splitlines())
+
+    def test_one_script_alone_does_not_guess_what_its_parent_has(self):
+        code, out, _ = run(pc.main, "summary", os.path.join(self.DOORS, "SfPexToolsTest", "PexDoor.pex"))
+        self.assertEqual(code, 0)
+        self.assertIn("(? is a property of a parent script that wasn't read)", out)
+        self.assertIn("    ?.MoveTo", out.splitlines())
+
+    def test_calls_shows_what_each_call_is_made_on_and_with(self):
+        code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "setopen, Quest.SetStage,CleanUp,executeconsole")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, """\
+2 scripts, 5 matching calls in 2 functions of 1 script
+
+SfPexToolsTest/PexDoor.pex
+  event OnTimer(Int aiTimerID)
+    SetOpen((aiTimerID > 1) && (Codes.Length > 2))  [ObjectReference.SetOpen]
+    DoorQuest.SetStage(OpenStage + (Codes[aiTimerID] * 2))  [quest.SetStage]
+    DoorQuest.SetStage(100)  [quest.SetStage]
+  function CleanUp()
+    Parent.CleanUp()  [SfPexToolsTest:PexDoorBase.CleanUp]
+    debug.ExecuteConsole("prid " + GetFormID())  [debug.ExecuteConsole]
+""")
+
+    def test_calls_refs_finds_moves_disables_and_deletes(self):
+        code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "refs")
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("(")[0].strip() for line in out.splitlines() if line.startswith("    ")],
+                         ["Marker.MoveTo", "Marker.DisableNoWait", "Marker.Delete"])
+
+    def test_calls_with_no_match_and_with_no_name(self):
+        code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "NoSuchFunction")
+        self.assertEqual((code, out), (0, "2 scripts, 0 matching calls in 0 functions of 0 scripts\n"))
+        code, _, err = run(pc.main, "summary", self.DOORS, "--calls", " ,")
+        self.assertEqual(code, 2)
+        self.assertIn("at least one function name", err)
+
+    def test_json(self):
+        code, out, _ = run(pc.main, "summary", self.DOORS, "--json")
+        doc = json.loads(out)
+        self.assertEqual((code, doc["exit_code"], doc["counts"], doc["problems"]), (0, 0, {"read": 2}, []))
+        self.assertEqual(doc["calls"][0], {"script": "quest", "function": "SetStage", "count": 2, "in_scripts": 1})
+        door, base = (s["objects"][0] for s in doc["scripts"])
+        self.assertEqual(base["properties"][0],
+                         {"name": "Delay", "type": "Float", "auto": True, "default": 0.1, "const": False})
+        timer = next(f for f in door["functions"] if f["name"] == "OnTimer")
+        self.assertEqual((timer["kind"], timer["params"]), ("event", [{"name": "aiTimerID", "type": "Int"}]))
+        self.assertEqual(timer["calls"][1], {"script": "quest", "function": "SetStage", "count": 2, "own": False})
+        # The total is the sum of what the functions show.
+        self.assertEqual(sum(c["count"] for c in doc["calls"]),
+                         sum(c["count"] for o in (door, base) for f in o["functions"] for c in f["calls"] if not c["own"]))
+        code, out, _ = run(pc.main, "summary", self.DOORS, "--json", "--calls", "Delete")
+        self.assertEqual([c["text"] for m in json.loads(out)["matches"] for c in m["calls"]], ["Marker.Delete()"])
+
+    def test_unreadable_and_duplicate_scripts_are_named_and_the_rest_still_listed(self):
+        d = os.path.join(self.tmp, "mixed")
+        shutil.copytree(os.path.join(PEX, "a1"), d)
+        os.makedirs(os.path.join(d, "Scripts", "SfPexToolsTest"))
+        shutil.copy(fixture_pex("a2", "Alpha"), os.path.join(d, "Scripts", "SfPexToolsTest"))
+        self.write(os.path.join("mixed", "Cut.pex"), read(fixture_pex("a1", "Alpha"))[:900])
+        code, out, _ = run(pc.main, "summary", d)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("3 scripts: 1 duplicate, 1 read, 1 unreadable, 0 events"), out)
+        self.assertIn("UNREADABLE: Cut.pex  (", out)
+        self.assertIn("DUPLICATE: SfPexToolsTest/Alpha.pex  (more than one file", out)
+        self.assertIn("SfPexToolsTest/Beta.pex: SfPexToolsTest:Beta extends ScriptObject", out)
+        self.assertEqual(json.loads(run(pc.main, "summary", d, "--json")[1])["counts"],
+                         {"duplicate": 1, "read": 1, "unreadable": 1})
+
+    def test_nothing_to_summarize(self):
+        code, _, err = run(pc.main, "summary", self.tmp)
+        self.assertEqual(code, 2)
+        self.assertIn("no .pex files", err)
+
+    def test_control_characters_in_names_and_text_are_shown_escaped(self):
+        data = read(os.path.join(self.DOORS, "SfPexToolsTest", "PexDoor.pex"))
+        path = self.write("PexDoor.pex", data.replace(b"\x06\x00Locked", b"\x06\x00l\x1b[1md", 1).replace(b"Codes", b"C\r\nes"))
+        for extra in ((), ("--calls", "Note")):
+            code, out, _ = run(pc.main, "summary", path, *extra)
+            self.assertEqual(code, 0)
+            self.assertNotIn("\x1b", out)
+            self.assertNotIn("\r", out)
+        self.assertIn('Note("l\\x1b[1md")', out)
+
+
 class Ba2Extract(Temp):
     def test_list_fixture(self):
         code, out, _ = run(bx.main, "list", os.path.join(FIX, "a1.ba2"))

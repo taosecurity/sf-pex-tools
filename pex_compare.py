@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
-"""Compare compiled Papyrus scripts (.pex) by meaning, not by bytes.
+"""Compare compiled Papyrus scripts (.pex) by meaning, not by bytes, and summarize what they do.
 
 Two builds of the same Starfield script never match byte for byte: the compiler stores every name in a
 string table in a different order each time, and Starfield's PapyrusAssembler.exe also shuffles user flags,
@@ -10,13 +10,20 @@ order, and writes a plain listing. Two scripts are equivalent when their listing
 
   python -I pex_compare.py dump    <file.pex>                  print the listing
   python -I pex_compare.py compare <A> <B>                     compare two scripts, or every script in two places
+  python -I pex_compare.py summary <A>                         what a script, or every script in one place, does
 
 <A> and <B> are two .pex files, or two collections of scripts in any mix: a folder (searched below it) or a
 .ba2 archive (read in memory, nothing is extracted). Scripts are matched by their path under "Scripts/".
 
-Options (after the command): --ignore-debug (leave out line-number debug info, which changes when only
-comments or blank lines move), --json (compare: machine-readable result), --verbose (log to stderr),
---log <file> (log to a file).
+`summary` lists each script's parent, properties with their defaults, variables, events and functions, and the
+functions each one calls with a count, after a total for all the scripts. --calls <names> shows only the calls to
+those functions instead, each with what it is called on and its arguments (as code rebuilt from the compiled
+script, so it can differ from the source); --calls refs stands for the game functions that move, disable or
+delete references.
+
+Options (after the command): --ignore-debug (compare, dump: leave out line-number debug info, which changes when
+only comments or blank lines move), --json (compare, summary: machine-readable result), --verbose (log to
+stderr), --log <file> (log to a file).
 
 Fallout 4 (PEX 3.9) and Starfield (PEX 3.12) scripts. Skyrim's big-endian PEX is not supported.
 Never compared: the compile time, the source file's modification time, the string-table order, and where
@@ -24,14 +31,16 @@ and by whom it was built (the source file's folder, the user name and the machin
 a "# not compared" line). Instruction order inside a function is always compared as written.
 Two files that match one script name (Scripts/X.pex and X.pex, or names differing only in case) are
 reported as DUPLICATE and not compared; the other scripts still are.
-Exit codes: 0 all equivalent, 1 differences found, 2 a file could not be read, a DUPLICATE name, or bad
-arguments.
+Exit codes: 0 all equivalent (dump, summary: everything was read), 1 differences found, 2 a file could not be
+read, a DUPLICATE name, or bad arguments.
 It only reads files; it never writes them.
 """
 import argparse
+import collections
 import difflib
 import importlib.util
 import json
+import math
 import os
 import struct
 import sys
@@ -118,28 +127,39 @@ class Reader:
             raise PexError(f"{self.name}: string number {i} is past the end of the string table at byte {self.p - 2}")
         return self.strings[i]
 
-    def value(self):
+    def typed(self):
+        """One value as (kind, value): kind is "None", "ident", "str", "int", "float" or "bool"."""
         t = self.u8()
         if t == 0:
-            return "None"
+            return "None", None
         if t == 1:
-            return "ident:" + self.sref()
+            return "ident", self.sref()
         if t == 2:
-            return "str:" + repr(self.sref())
+            return "str", self.sref()
         if t == 3:
-            return "int:" + str(self.s32())
+            return "int", self.s32()
         if t == 4:
-            return "float:" + repr(self.f32())
+            return "float", self.f32()
         if t == 5:
-            return "bool:" + ("True" if self.u8() else "False")
+            return "bool", bool(self.u8())
         raise PexError(f"{self.name}: unknown value type {t} at byte {self.p - 1}")
 
 
+def _listed(typed):
+    """A typed value as the listing shows it."""
+    kind, v = typed
+    if kind == "None":
+        return "None"
+    return f"{kind}:" + (v if kind == "ident" else repr(v))
+
+
 def read_function(r, indent):
-    """One function as listing lines. Temporary variables (::tempN) are renamed ::t1, ::t2 ... in the order the
+    """One function as (listing lines, the same function as a dict for `summary`). Temporary variables (::tempN) are renamed ::t1, ::t2 ... in the order the
     code first uses them, because the compiler numbers them per script in a build-dependent order."""
-    head = f"{indent}returns {r.sref()}  doc {r.sref()!r}  userflags {r.u32():#x}  flags {r.u8():#x}"
-    params = [f"{indent}param {r.sref()} : {r.sref()}" for _ in range(r.u16())]
+    returns, doc, userflags, flags = r.sref(), r.sref(), r.u32(), r.u8()
+    head = f"{indent}returns {returns}  doc {doc!r}  userflags {userflags:#x}  flags {flags:#x}"
+    param_list = [(r.sref(), r.sref()) for _ in range(r.u16())]
+    params = [f"{indent}param {n} : {ty}" for n, ty in param_list]
     local_list = [(r.sref(), r.sref()) for _ in range(r.u16())]
     code = []
     for _ in range(r.u16()):
@@ -147,16 +167,17 @@ def read_function(r, indent):
         if op not in OPCODES:
             raise PexError(f"{r.name}: unknown opcode {op:#x} at byte {r.p - 1}")
         name, fixed, variadic = OPCODES[op]
-        args = [r.value() for _ in range(fixed)]
+        args = [r.typed() for _ in range(fixed)]
         if variadic:
-            count = r.value()
-            if not count.startswith("int:"):
-                raise PexError(f"{r.name}: variadic count is {count} at byte {r.p}")
-            n = int(count[4:])
+            kind, n = count = r.typed()
+            if kind != "int":
+                raise PexError(f"{r.name}: variadic count is {_listed(count)} at byte {r.p}")
             if n < 0:
                 raise PexError(f"{r.name}: variadic count {n} is negative at byte {r.p} (damaged)")
-            args += [r.value() for _ in range(n)]
+            args += [r.typed() for _ in range(n)]
         code.append((name, args))
+    fn = {"returns": returns, "params": param_list, "locals": local_list, "native": bool(flags & 2), "code": code}
+    code = [(name, [_listed(a) for a in args]) for name, args in code]
     rename = {}
     for _, args in code:
         for a in args:
@@ -173,21 +194,30 @@ def read_function(r, indent):
     for i, (name, args) in enumerate(code):
         args = [IDENT + rename.get(a[len(IDENT):], a[len(IDENT):]) if a.startswith(IDENT) else a for a in args]
         lines.append(f"{indent}{i:4d} {name} " + ", ".join(args))
-    return lines
+    return lines, fn
 
 
-def read_pex_bytes(data, name):
+def _kind(name, fn):
+    """"event" or "function". The compiler doesn't mark events, so this goes by the name: On..., returning nothing,
+    or a handler for another script's event (::remote_...)."""
+    if name.startswith("::remote_"):
+        return "event"
+    return "event" if name[:2].lower() == "on" and fn["returns"].lower() == "none" else "function"
+
+
+def read_pex_bytes(data, name, objects=None):
     """(listing lines, debug lines, header info not compared) for one script's bytes.
+    A list given as `objects` gets each script object as a dict, for `summary`.
     On PexError, e.partial holds what was read."""
     out = []
     try:
-        return _read_into(data, name, out)
+        return _read_into(data, name, out, [] if objects is None else objects)
     except PexError as e:
         e.partial = out
         raise
 
 
-def _read_into(data, name, out):
+def _read_into(data, name, out, objects):
     """Fills `out` with the listing. Sections whose order has no meaning (user flags, variables, properties,
     functions, locals, debug entries, struct members) are sorted, because the compiler writes them in a
     build-dependent order."""
@@ -234,14 +264,17 @@ def _read_into(data, name, out):
         oname = r.sref()
         size = r.u32()
         start = r.p
-        out.append(f"object {oname} extends {r.sref()!r}")
+        parent = r.sref()
+        obj = {"name": oname, "extends": parent, "properties": [], "variables": [], "functions": []}
+        objects.append(obj)
+        out.append(f"object {oname} extends {parent!r}")
         out.append(f"  doc {r.sref()!r}  const {r.u8()}  userflags {r.u32():#x}  autostate {r.sref()!r}")
         structs = []
         for _ in range(r.u16()):
             block = [f"  struct {r.sref()}"]
             for _ in range(r.u16()):
                 mname, mtype, mflags = r.sref(), r.sref(), r.u32()
-                mval, mconst, mdoc = r.value(), r.u8(), r.sref()
+                mval, mconst, mdoc = _listed(r.typed()), r.u8(), r.sref()
                 block.append(f"    member {mname} : {mtype}  flags {mflags:#x} = {mval}  const {mconst}  doc {mdoc!r}")
             # Struct members are used by name, and their table order changes between builds of the same
             # source; the declared order is compared through the "debug structorder" line instead.
@@ -249,29 +282,37 @@ def _read_into(data, name, out):
         variables = []
         for _ in range(r.u16()):
             vname, vtype, vflags = r.sref(), r.sref(), r.u32()
-            vval, vconst = r.value(), r.u8()
-            variables.append(f"  variable {vname} : {vtype}  flags {vflags:#x} = {vval}  const {vconst}")
+            vval, vconst = r.typed(), r.u8()
+            variables.append(f"  variable {vname} : {vtype}  flags {vflags:#x} = {_listed(vval)}  const {vconst}")
+            obj["variables"].append({"name": vname, "type": vtype, "value": vval, "const": bool(vconst)})
         guards = [f"  guard {r.sref()}" for _ in range(r.u16())] if starfield else []
         properties = []
         for _ in range(r.u16()):
             pname, ptype, pdoc, pflags, pfl = r.sref(), r.sref(), r.sref(), r.u32(), r.u8()
             block = [f"  property {pname} : {ptype}  doc {pdoc!r}  userflags {pflags:#x}  flags {pfl:#x}"]
+            autovar = None
             if pfl & 4:
-                block.append(f"    autovar {r.sref()}")
+                autovar = r.sref()
+                block.append(f"    autovar {autovar}")
             else:
-                if pfl & 1:
-                    block += ["    get"] + read_function(r, "      ")
-                    n_functions += 1
-                if pfl & 2:
-                    block += ["    set"] + read_function(r, "      ")
-                    n_functions += 1
+                for bit, kind in ((1, "get"), (2, "set")):
+                    if pfl & bit:
+                        lines, fn = read_function(r, "      ")
+                        block += [f"    {kind}"] + lines
+                        obj["functions"].append(fn | {"name": pname, "state": "", "kind": kind})
+                        n_functions += 1
+            obj["properties"].append({"name": pname, "type": ptype, "autovar": autovar})
             properties.append(block)
         states = []
         for _ in range(r.u16()):
-            block = [f"  state {r.sref()!r}"]
+            state = r.sref()
+            block = [f"  state {state!r}"]
             funcs = []
             for _ in range(r.u16()):
-                funcs.append([f"    function {r.sref()}"] + read_function(r, "      "))
+                fname = r.sref()
+                lines, fn = read_function(r, "      ")
+                funcs.append([f"    function {fname}"] + lines)
+                obj["functions"].append(fn | {"name": fname, "state": state, "kind": _kind(fname, fn)})
                 n_functions += 1
             for f in sorted(funcs):
                 block += f
@@ -453,24 +494,388 @@ def compare(a_path, b_path, ignore_debug, as_json):
     return status
 
 
+# ---------------------------------------------------------------- what a script does
+# Functions of the game's own scripts that move, disable or delete references (`summary --calls refs`).
+REF_CALLS = (
+    "Delete", "DeleteWhenAble", "Disable", "DisableAll", "DisableLinkChain", "DisableNoWait", "DisableWithGravJump",
+    "DisableWithGravJumpNoWait", "DisableWithTakeOffOrLanding", "DisableWithTakeOffOrLandingNoWait", "MoveAllTo",
+    "MoveAllToPackageLocation", "MoveNear", "MoveTo", "MoveToFurniture", "MoveToIfUnloaded", "MoveToMyEditorLocation",
+    "MoveToNearestNavmeshLocation", "MoveToNode", "MoveToPackageLocation", "MoveToWhenUnloaded", "SetAngle",
+    "SetPosition", "SplineTranslateTo", "SplineTranslateToRef", "SplineTranslateToRefNode", "TranslateTo",
+    "TranslateToRef", "TryToDelete", "TryToDisable", "TryToDisableNoWait", "TryToMoveNear", "TryToMoveTo",
+)
+OPERATORS = {"iadd": "+", "fadd": "+", "strcat": "+", "isub": "-", "fsub": "-", "imul": "*", "fmul": "*", "idiv": "/",
+             "fdiv": "/", "imod": "%", "cmp_eq": "==", "cmp_lt": "<", "cmp_le": "<=", "cmp_gt": ">", "cmp_ge": ">="}
+# Where the other instructions name the variable they set (the operators and the rest set their first argument).
+RESULT_AT = {"callmethod": 2, "callstatic": 2, "callparent": 1, "propget": 2, "array_findelement": 1,
+             "array_rfindelement": 1, "array_findstruct": 1, "array_rfindstruct": 1, "array_getallmatchingstructs": 1}
+SETS_NOTHING = {"nop", "jmp", "jmpt", "jmpf", "return", "propset", "array_setelement", "struct_set", "array_add",
+                "array_insert", "array_removelast", "array_remove", "array_clear", "lock_guards", "unlock_guards"}
+MAX_TEXT = 500  # longest piece of rebuilt code shown
+
+
+def _plain(name):
+    """A variable's name as the source has it: an Auto property X is stored in the variable ::X_var."""
+    return name[2:-4] if name.startswith("::") and name.endswith("_var") else name
+
+
+def _number(v):
+    """A stored 32-bit float as the shortest number that is stored the same way (0.1, not 0.10000000149011612)."""
+    if math.isfinite(v):
+        for digits in range(6, 10):
+            short = float(f"{v:.{digits}g}")
+            try:
+                if struct.pack("<f", short) == struct.pack("<f", v):
+                    return short
+            except OverflowError:  # rounded up past the largest 32-bit float
+                pass
+    return v
+
+
+def _literal(typed):
+    """A value as Papyrus source writes it."""
+    kind, v = typed
+    if kind == "str":
+        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return _plain(v) if kind == "ident" else str(_number(v) if kind == "float" else v)
+
+
+def _json_value(typed):
+    kind, v = typed
+    if kind == "float":
+        return _number(v) if math.isfinite(v) else str(v)
+    return v
+
+
+def _clip(text):
+    return text if len(text) <= MAX_TEXT else text[:MAX_TEXT - 3] + "..."
+
+
+def _calls(obj, fn, with_text, inherited=()):
+    """Every call in one function: {"script", "function"} and, if asked, {"text"}, the call rebuilt as code.
+    "script" is the declared type of what the call is made on, or the parent script for a Parent. call, or "?" for a
+    parent script's property that isn't among the `inherited` variables."""
+    types = {v["name"].lower(): v["type"] for v in [*inherited, *obj["variables"]]}
+    types.update((n.lower(), ty) for n, ty in fn["params"] + fn["locals"])
+    types["self"] = obj["name"]
+    texts = {}  # temporary variable -> (code that set it, whether it needs brackets inside other code)
+    waiting = {}  # (instruction number, temporary) -> (left side, "&&" or "||") of a condition that ends there
+
+    def code(typed, inside=False):
+        if typed[0] == "ident" and typed[1].startswith("::temp"):
+            text, compound = texts.get(typed[1], (f"<{types.get(typed[1].lower(), '?')}>", False))
+            return f"({text})" if inside and compound else text
+        return _literal(typed)
+
+    calls = []
+    for i, (op, args) in enumerate(fn["code"]):
+        call = None
+        if op == "callmethod":
+            on = args[1][1] if args[1][0] == "ident" else ""
+            call = {"script": types.get(on.lower(), "?"), "function": args[0][1]}
+        elif op == "callparent":
+            call = {"script": obj["extends"], "function": args[0][1]}
+        elif op == "callstatic":
+            call = {"script": args[0][1], "function": args[1][1]}
+        if call:
+            call = {k: str(v) for k, v in call.items()}
+            calls.append(call)
+        if not with_text:
+            continue
+        compound = False
+        if call:
+            on = (call["script"] if op == "callstatic" else "Parent" if op == "callparent" else code(args[1], True))
+            given = args[RESULT_AT[op] + 1:]
+            text = f"{on}.{call['function']}(" + ", ".join(code(a) for a in given) + ")"
+            if op == "callmethod" and on.lower() == "self":
+                text = text[len(on) + 1:]
+            text = call["text"] = _clip(text)
+        elif op in OPERATORS:
+            text, compound = f"{code(args[1], True)} {OPERATORS[op]} {code(args[2], True)}", True
+        elif op in ("assign", "cast"):
+            text = code(args[1])
+            compound = args[1][0] == "ident" and texts.get(args[1][1], ("", False))[1]
+        elif op in ("not", "ineg", "fneg"):
+            text = ("!" if op == "not" else "-") + code(args[1], True)
+        elif op == "propget":
+            text = code(args[0]) if args[1] == ("ident", "self") else f"{code(args[1], True)}.{code(args[0])}"
+        elif op == "struct_get":
+            text = f"{code(args[1], True)}.{code(args[2])}"
+        elif op == "array_getelement":
+            text = f"{code(args[1], True)}[{code(args[2])}]"
+        elif op == "array_length":
+            text = f"{code(args[1], True)}.Length"
+        else:
+            text = None  # shown as its type
+        if op in ("jmpf", "jmpt") and args[0][0] == "ident" and args[1][0] == "int":
+            # `a && b` compiles to: t = a; if t is false skip to the end; t = b.
+            waiting[(i + args[1][1], args[0][1])] = (code(args[0], True), "&&" if op == "jmpf" else "||")
+        if op in SETS_NOTHING:
+            continue
+        kind, name = args[RESULT_AT.get(op, 0)]
+        if kind != "ident" or not name.startswith("::temp"):
+            continue
+        if text is None:
+            texts.pop(name, None)
+            continue
+        if (i + 1, name) in waiting:
+            left, word = waiting[(i + 1, name)]
+            text, compound = f"{left} {word} " + (f"({text})" if compound else text), True
+        texts[name] = (_clip(text), compound)
+    return calls
+
+
+def _heading(fn):
+    """A function's first line, much as the source has it."""
+    name, params = fn["name"], ", ".join(f"{ty} {n}" for n, ty in fn["params"])
+    if fn["kind"] in ("get", "set"):
+        return f"property {fn['kind']} {name}"
+    if name.startswith("::remote_"):  # ::remote_Actor_OnDying(Actor akSender, ...) handles Actor.OnDying
+        name = name[len("::remote_"):]
+        sender = fn["params"][0][1] if fn["params"] else ""
+        if sender and name.lower().startswith(sender.lower() + "_"):
+            name = f"{name[:len(sender)]}.{name[len(sender) + 1:]}"
+    returns = "" if fn["returns"].lower() == "none" else fn["returns"] + " "
+    return (f"{fn['kind']} {returns}{name}({params})" + ("  native" if fn["native"] else "")
+            + (f"  (state {fn['state']})" if fn["state"] else ""))
+
+
+def _read_scripts(path):
+    """Every script in one place, in name order: {"script", "status": "read", "objects"} or, with "error",
+    "unreadable" or "duplicate"."""
+    src = Source(path)
+    try:
+        if not src.scripts:
+            raise ValueError(f"no .pex files found in {path}")
+        if src.archive:
+            src.archive.check_can_unpack([src.entry[k] for k in src.entry if k not in src.duplicates])
+        found = []
+        for key in sorted(src.scripts):
+            label, loader, shown = src.scripts[key]
+            if key in src.duplicates:
+                found.append({"script": shown, "status": "duplicate",
+                              "error": "more than one file matches this name: " + ", ".join(src.duplicates[key])})
+                continue
+            objects = []
+            try:
+                read_pex_bytes(loader(), label, objects)
+                found.append({"script": shown, "status": "read", "objects": objects})
+            except (PexError, ba2_extract.EntryError, OSError) as e:
+                found.append({"script": shown, "status": "unreadable", "error": str(e)})
+                log(f"unreadable {shown}: {e!r}")
+        return found
+    finally:
+        src.close()
+
+
+def _lineage(name, known):
+    """(the scripts read here from `name` up through its parents, the name of the first one not read here)"""
+    scripts, seen = [], set()
+    while name.lower() in known and name.lower() not in seen:
+        seen.add(name.lower())
+        scripts.append(known[name.lower()])
+        name = scripts[-1]["extends"]
+    return scripts, name
+
+
+def _add_calls(objects, with_text):
+    """Gives every function its "calls". Papyrus ignores case and each script spells names its own way, so each name
+    gets one spelling. A call to something its script inherits is listed under the script that has it, as far as the
+    scripts read here show that; "own" means one of them has it."""
+    known, functions = {}, {}
+    for o in objects:
+        if known.setdefault(o["name"].lower(), o) is o:
+            functions[o["name"].lower()] = {f["name"].lower() for f in o["functions"]}
+    spellings = collections.defaultdict(collections.Counter)
+    for o in objects:
+        spellings[o["name"].lower()][o["name"]] += 1
+        parents = _lineage(o["extends"], known)[0]
+        inherited = [v for parent in reversed(parents) for v in parent["variables"]]
+        for fn in o["functions"]:
+            fn["calls"] = _calls(o, fn, with_text, inherited)
+            for call in fn["calls"]:
+                scripts, outside = _lineage(call["script"], known)
+                has_it = [s["name"] for s in scripts if call["function"].lower() in functions[s["name"].lower()]]
+                call["own"] = bool(has_it)
+                call["script"] = has_it[0] if has_it else outside
+                for name in (call["script"], call["function"]):
+                    spellings[name.lower()][name] += 1
+    best = {k: max(c, key=lambda n: (n != n.lower(), c[n], n)) for k, c in spellings.items()}
+    for o in objects:
+        for fn in o["functions"]:
+            for call in fn["calls"]:
+                call["script"], call["function"] = best[call["script"].lower()], best[call["function"].lower()]
+
+
+def _counted(calls):
+    """The calls with a "count" each, in the order they first come."""
+    counts = collections.Counter((c["script"], c["function"], c["own"]) for c in calls)
+    return [{"script": s, "function": f, "count": n, "own": own} for (s, f, own), n in counts.items()]
+
+
+def _n(count, word):
+    return f"{count:,} {word}" + ("" if count == 1 else "s")
+
+
+def summary(path, calls_wanted, as_json):
+    wanted = None
+    if calls_wanted is not None:
+        wanted = {n.strip().lower() for n in calls_wanted.split(",") if n.strip()}
+        if not wanted:
+            raise ValueError("--calls needs at least one function name, such as --calls SetStage,Debug.Trace")
+        if "refs" in wanted:
+            wanted = wanted - {"refs"} | {n.lower() for n in REF_CALLS}
+    found = _read_scripts(path)
+    status = 0 if all(s["status"] == "read" for s in found) else 2
+    objects = [o for s in found for o in s.get("objects", [])]
+    _add_calls(objects, wanted is not None)
+    for o in objects:
+        o["functions"].sort(key=lambda f: (f["kind"] != "event", f["state"].lower(), f["name"].lower(), f["kind"]))
+    counts = collections.Counter(s["status"] for s in found)
+    result = {"tool": "sf-pex-tools pex_compare", "version": VERSION, "path": path, "exit_code": status,
+              "counts": dict(counts), "problems": [s for s in found if s["status"] != "read"]}
+    first = _n(len(found), "script") + (": " + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())) if status else "")
+    if wanted is not None:
+        return _show_matches(found, wanted, result, first, as_json)
+
+    total = collections.defaultdict(lambda: [0, set()])  # outside function -> calls, scripts that call it
+    own_calls = 0
+    for s in found:
+        for call in (c for o in s.get("objects", []) for fn in o["functions"] for c in fn["calls"]):
+            if call["own"]:
+                own_calls += 1
+            else:
+                entry = total[(call["script"], call["function"])]
+                entry[0] += 1
+                entry[1].add(s["script"])
+    outside = [{"script": s, "function": f, "count": n, "in_scripts": len(who)}
+               for (s, f), (n, who) in sorted(total.items(), key=lambda x: (-x[1][0], x[0]))]
+    if as_json:
+        result["calls"] = outside
+        result["scripts"] = [{"script": s["script"], "objects": [_json_object(o) for o in s["objects"]]}
+                             for s in found if s["status"] == "read"]
+        print(json.dumps(_json_text(result), indent=2))
+        return status
+    kinds = collections.Counter(fn["kind"] for o in objects for fn in o["functions"])
+    say(f"{first}, {_n(kinds['event'], 'event')}, {_n(kinds['function'], 'function')}, "
+        f"{_n(own_calls, 'call')} to their own functions, {_n(sum(c['count'] for c in outside), 'call')} to others")
+    if outside:
+        say("calls to functions these scripts don't have"
+            + (" (? is a property of a parent script that wasn't read)" if any(c["script"] == "?" for c in outside)
+               else "") + ":")
+    for c in outside:
+        say(f"  {c['count']:6d}  {c['script']}.{c['function']}"
+            + (f"  (in {_n(c['in_scripts'], 'script')})" if len(found) > 1 else ""))
+    for s in found:
+        say("")
+        if s["status"] != "read":
+            say(f"{s['status'].upper()}: {s['script']}  ({s['error']})")
+        for o in s.get("objects", []):
+            say(f"{s['script']}: {o['name']}" + (f" extends {o['extends']}" if o["extends"] else ""))
+            for kind in ("properties", "variables"):
+                for line in _fields(o, kind):
+                    say("  " + line)
+            for fn in o["functions"]:
+                say("  " + _heading(fn))
+                for c in _counted(fn["calls"]):
+                    say(f"    {c['script']}.{c['function']}" + (f"  x{c['count']}" if c["count"] > 1 else ""))
+    return status
+
+
+def _with_defaults(obj):
+    """(properties, variables): an Auto property's default is stored in its variable, which isn't listed again."""
+    variables = {v["name"]: v for v in obj["variables"]}
+    properties = [(p, variables.get(p["autovar"])) for p in obj["properties"]]
+    used = {p["autovar"] for p in obj["properties"]}
+    return (sorted(properties, key=lambda x: x[0]["name"].lower()),
+            sorted((v for v in obj["variables"] if v["name"] not in used), key=lambda v: v["name"].lower()))
+
+
+def _fields(obj, kind):
+    properties, variables = _with_defaults(obj)
+    if kind == "properties":
+        rows = [("property", p["name"], p["type"], v) for p, v in properties]
+    else:
+        rows = [("variable", _plain(v["name"]), v["type"], v) for v in variables]
+    for word, name, ty, v in rows:
+        yield (f"{word} {ty} {name}" + (f" = {_literal(v['value'])}" if v and v["value"][0] != "None" else "")
+               + ("  const" if v and v["const"] else ""))
+
+
+def _json_object(obj):
+    properties, variables = _with_defaults(obj)
+    return {"name": obj["name"], "extends": obj["extends"],
+            "properties": [{"name": p["name"], "type": p["type"], "auto": p["autovar"] is not None,
+                            "default": _json_value(v["value"]) if v else None, "const": bool(v and v["const"])}
+                           for p, v in properties],
+            "variables": [{"name": v["name"], "type": v["type"], "default": _json_value(v["value"]),
+                           "const": v["const"]} for v in variables],
+            "functions": [_json_function(fn) | {"calls": _counted(fn["calls"])} for fn in obj["functions"]]}
+
+
+def _json_function(fn):
+    return {"name": fn["name"], "kind": fn["kind"], "state": fn["state"], "returns": fn["returns"],
+            "params": [{"name": n, "type": ty} for n, ty in fn["params"]], "native": fn["native"]}
+
+
+def _show_matches(found, wanted, result, first, as_json):
+    """`summary --calls`: every call to the wanted functions, under the script and function that make it."""
+    matches = []  # (script, function, its matching calls)
+    for s in found:
+        for fn in (fn for o in s.get("objects", []) for fn in o["functions"]):
+            hits = [c for c in fn["calls"] if c["function"].lower() in wanted
+                    or f"{c['script']}.{c['function']}".lower() in wanted]
+            if hits:
+                matches.append((s["script"], fn, hits))
+    if as_json:
+        result["matches"] = [{"in_script": script, "in_function": _json_function(fn),
+                              "calls": [{k: c[k] for k in ("script", "function", "own", "text")} for c in hits]}
+                             for script, fn, hits in matches]
+        print(json.dumps(_json_text(result), indent=2))
+        return result["exit_code"]
+    say(f"{first}, {_n(sum(len(hits) for _, _, hits in matches), 'matching call')} in "
+        f"{_n(len(matches), 'function')} of {_n(len({script for script, _, _ in matches}), 'script')}")
+    for s in result["problems"]:
+        say(f"{s['status'].upper()}: {s['script']}  ({s['error']})")
+    last = None
+    for script, fn, hits in matches:
+        if script != last:
+            say("")
+            say(script)
+            last = script
+        say("  " + _heading(fn))
+        for c in hits:
+            say(f"    {c['text']}  [{c['script']}.{c['function']}]")
+    return result["exit_code"]
+
+
 _Parser = ba2_extract._Parser
 
 
 def main(argv=None):
+    debug = argparse.ArgumentParser(add_help=False)
+    debug.add_argument("--ignore-debug", action="store_true",
+                       help="leave out line-number debug info (it changes when only comments or blank lines move)")
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--ignore-debug", action="store_true",
-                        help="leave out line-number debug info (it changes when only comments or blank lines move)")
     common.add_argument("--verbose", action="store_true", help="log what was read and decided to stderr")
     common.add_argument("--log", metavar="FILE", help="append the same log to FILE")
-    p = _Parser(prog="pex_compare.py", description="Compare compiled Papyrus scripts by meaning, not by bytes. "
-                "Options go after the command name.",
-                epilog="Exit codes: 0 all equivalent, 1 differences found, 2 unreadable file, DUPLICATE name or bad arguments.")
+    p = _Parser(prog="pex_compare.py", description="Compare compiled Papyrus scripts by meaning, not by bytes, "
+                "and summarize what they do. Options go after the command name.",
+                epilog="Exit codes: 0 all equivalent (dump, summary: everything was read), 1 differences found, 2 unreadable file, DUPLICATE name or bad arguments.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = p.add_subparsers(dest="cmd", metavar="command", parser_class=_Parser)
-    s = sub.add_parser("dump", parents=[common], help="print one script's listing")
+    s = sub.add_parser("dump", parents=[debug, common], help="print one script's listing")
     s.add_argument("file")
-    s = sub.add_parser("compare", parents=[common], help="compare two scripts, folders or .ba2 archives")
+    s = sub.add_parser("compare", parents=[debug, common], help="compare two scripts, folders or .ba2 archives")
     s.add_argument("a"); s.add_argument("b")
+    s.add_argument("--json", action="store_true", help="print the result as JSON")
+    s = sub.add_parser("summary", parents=[common],
+                       help="list what a script, or every script in a folder or .ba2 archive, does")
+    s.add_argument("path")
+    s.add_argument("--calls", metavar="NAMES",
+                   help="show only the calls to these functions, with what each is called on and its arguments "
+                        "(names separated by commas, such as SetStage,Debug.Trace; refs stands for: "
+                        + ", ".join(REF_CALLS) + ")")
     s.add_argument("--json", action="store_true", help="print the result as JSON")
     args = p.parse_args(argv)
     if not args.cmd:
@@ -490,6 +895,8 @@ def main(argv=None):
                 say(f"UNREADABLE: {e}")
                 log(f"failed: {e!r}")
                 return 2
+        if args.cmd == "summary":
+            return summary(args.path, args.calls, args.json)
         return compare(args.a, args.b, args.ignore_debug, args.json)
     except (OSError, ValueError, ba2_extract.BA2Error) as e:
         say(f"error: {e}", file=sys.stderr)
