@@ -618,6 +618,12 @@ CHANGED: Gate.pex
         self.assertIn("    + Blink(2.0, (left > 1) || akRef.IsDeleted())  [SfPexToolsTest:Gate.Blink]\n", out)
         self.assertNotIn("Blink(5.0", out)  # the call that nobody touched
 
+        def calls(owner):  # one on a variable of the script's own type
+            return {"calls": [{"text": "other.Blink()", "script": owner, "function": "Blink"}]}
+
+        self.assertEqual(pc._changed_calls(calls("Lamp"), calls("Gate"), "Lamp", "Gate"), [])
+        self.assertEqual(len(pc._changed_calls(calls("Lamp"), calls("Door"), "Lamp", "Gate")), 2)
+
     def test_the_compilers_optimizer_changes_nothing(self):
         code, out, _ = run(pc.main, "compare", self.NEW, self.OPTIMIZED)
         self.assertIn("DIFFERENT: SfPexToolsTest/Window.pex", out)

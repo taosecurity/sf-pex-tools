@@ -1166,16 +1166,13 @@ def _changed_parts(old, new):
 
 def _changed_calls(old, new, old_name, new_name):
     """[("-" or "+", call, count)]: the calls, with their arguments, that only one of two functions makes, or makes
-    more often. Two single files can be scripts of different names, so a script's call to its own function counts as
-    the same call in both."""
-    sides = []
-    for fn, name in ((old, old_name), (new, new_name)):
+    more often. Two single files can hold scripts of different names: here those two names are the same script."""
+    sides, names = [], {old_name.lower(), new_name.lower()}
+    for fn in (old, new):
         calls = {}  # (the call as text, the script that has the function), in lower case -> [the call, count]
         for c in fn["calls"] if fn else ():
-            text, script = c["text"].lower(), c["script"].lower()
-            if script == name.lower() and text.startswith(c["function"].lower() + "("):  # nothing before it: Self
-                script = "self"
-            calls.setdefault((text, script), [c, 0])[1] += 1
+            script = c["script"].lower()
+            calls.setdefault((c["text"].lower(), "" if script in names else script), [c, 0])[1] += 1
         sides.append(calls)
     rows = []
     for sign, mine, other in (("-", *sides), ("+", *reversed(sides))):
