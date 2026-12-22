@@ -1205,8 +1205,8 @@ def _changed_functions(old, new):
 def _by_script_name(found):
     """The scripts of one place, keyed by the name each has inside, so any folder of them can be given. One that
     couldn't be read keeps its path as the key, unless another file holds the script of that name."""
-    inside = {key: _key(s["objects"][0]["name"].replace(":", "/") + ".pex")
-              for key, s in found.items() if s["status"] == "read" and s["objects"]}
+    inside = {key: ba2_extract.name_key(s["objects"][0]["name"].replace(":", "/") + ".pex")
+              for key, s in found.items() if s["status"] == "read" and s["objects"]}  # a name, so nothing is left out
     held, named = set(inside.values()), {}
     for key, s in found.items():
         if s["status"] == "unreadable" and key in held:

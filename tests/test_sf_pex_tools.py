@@ -814,6 +814,20 @@ DUPLICATE: A/Scripts/SfPexToolsTest/PexDoor.pex  (more than one file holds this 
 A/Scripts/SfPexToolsTest/PexDoor.pex, B/Scripts/SfPexToolsTest/PexDoor.pex)
 """))
 
+    def test_a_script_in_a_namespace_called_scripts_is_its_own_script(self):
+        """The folder Scripts is left out of a file's path, never out of the name a script has inside."""
+        name = "SfPexToolsTest:PexDoor"
+        plain = read(self.door(self.OLD))
+        spaced = with_strings(plain, {name: f"Scripts:{name}"})
+        files = [("Scripts/SfPexToolsTest/PexDoor.pex", plain), ("Scripts/Scripts/SfPexToolsTest/PexDoor.pex", spaced)]
+        for stored, data in files:
+            self.write(os.path.join("mod", stored), data)
+        mod = os.path.join(self.tmp, "mod")
+        archive = self.write("mod.ba2", writer.gnrl(files))
+        for new, old in ((mod, mod), (archive, archive), (mod, archive)):
+            with self.subTest(new=new, old=old):
+                self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (0, "2 scripts: 2 the same\n"))
+
     def test_a_mod_folder_with_data_scripts(self):
         mod = os.path.join(self.tmp, "mod")
         shutil.copytree(self.OLD, os.path.join(mod, "Data", "Scripts"))
