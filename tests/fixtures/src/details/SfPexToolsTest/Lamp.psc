@@ -4,6 +4,7 @@ ScriptName SfPexToolsTest:Lamp extends ObjectReference
 
 ObjectReference Property tempRef Auto
 ObjectReference Property tempLast Auto
+Bool bLit
 
 Function Remember(ObjectReference akRef)
     tempRef = akRef
@@ -12,6 +13,11 @@ EndFunction
 Function Forget(ObjectReference akRef)
     tempRef = akRef
     akRef.MoveTo(tempRef)
+EndFunction
+
+Function Check(Bool abOn)
+    abOn = abOn && IsEnabled()
+    bLit = bLit || abOn
 EndFunction
 
 Int Function Twice(Int aiCount)

@@ -26,10 +26,10 @@ summary <A> --against <original> shows only what <A> changed from the original s
 game's, in "Starfield - Misc.ba2"): the properties, variables, struct members, guards and functions added (+),
 removed (-) or changed, and the calls each function gained or lost, with their arguments. Added, removed or changed
 Debug.Trace calls don't count as a change, nor do the instructions that only build their text; a function called
-inside a trace line does, because it runs. Differences that come only from compiling with or without the compiler's
-optimizer don't count either. Not compared: documentation text, property groups, line numbers, and upper or lower
-case, also in text (the compiler changes it by itself). Scripts only in the original are counted, not listed
-(--json names them).
+inside a trace line does, because it runs. Most differences that come only from compiling with or without the
+compiler's optimizer don't count either (the README lists the few that do). Not compared: documentation text,
+property groups, line numbers, and upper or lower case, also in text (the compiler changes it by itself). Scripts
+only in the original are counted, not listed (--json names them).
 
 Options (after the command): --ignore-debug (compare, dump: leave out line-number debug info, which changes when
 only comments or blank lines move), --json (compare, summary: machine-readable result), --verbose (log to
@@ -924,9 +924,10 @@ def _settled(fn):
     """A function's instructions without what doesn't matter for comparing. Left out with its Debug.Trace calls is what
     nothing uses once they are gone: the instructions that only built their text, and a test with nothing left to skip.
     A function called inside a trace line stays, because it runs.
-    The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two savings are made
-    here for every script: a result goes straight to its variable, not through a temporary one (_joined does that for
-    a && b), and a plain value is converted beforehand (1.0, not 1 turned into a Float)."""
+    The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two most common
+    savings are made here for every script: a result goes straight to its variable, not through a temporary one (_joined
+    does that for a && b), and a plain value is converted beforehand (1.0, not 1 turned into a Float). The README's
+    known limits name the savings that still show."""
     code = [(op, list(args)) for op, args in fn["code"]]
     types = {n: ty.lower() for n, ty in fn["locals"]}
     targets = {}  # number of a jump -> number of the instruction it goes to
@@ -1025,7 +1026,7 @@ def _joined(code, kept, place, targets, end):
         if start is None:
             return False
     region = [i for i in range(start, end) if kept[i]]
-    if start == end or any(into in code[i][1] for i in region):
+    if start == end or any(into in code[i][1] for i in region[1:]):  # x = x && b reads x first, which is fine
         return False
     for i in region:
         code[i][1][:] = [into if a == temp else a for a in code[i][1]]

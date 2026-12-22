@@ -540,8 +540,9 @@ CHANGED: PexDoorBase.pex
             self.assertGreater(tried, 40)
 
     def test_small_changes_that_are_easy_to_miss(self):
-        """The original is compiled with the optimizer and the changed copy without it. Flash is the same in both: it
-        passes whole numbers as Floats next to conditions (a && b), also in a loop."""
+        """The original is compiled with the optimizer and the changed copy without it. Flash and Check are the
+        same in both: Flash passes whole numbers as Floats next to conditions (a && b), also in a loop, and Check has
+        a = a && b."""
         new, old = (os.path.join(PEX, name) for name in ("details-changed", "details"))
         code, out, err = run(pc.main, "summary", new, "--against", old)
         self.assertEqual((code, err), (1, ""))

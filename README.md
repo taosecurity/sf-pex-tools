@@ -250,7 +250,8 @@ python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x8
 ```
 
 - Added, removed or changed `Debug.Trace` calls don't count, nor do the instructions that only build their text.
-- Differences that come only from compiling with or without the compiler's optimizer don't count either.
+- Most differences that come only from compiling with or without the compiler's optimizer don't count either.
+  The known limits below name the ones that still show.
 - Not compared: documentation text, property groups, line numbers, and upper or lower case, also in text.
 - Scripts that are only in the original are counted, not listed (`--json` names them).
 - One `.pex` file against a folder or archive is matched by the script's name inside it, whatever the file is
@@ -262,9 +263,11 @@ python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x8
 Known limits of `--against`:
 
 - A call to a script's own trace function counts as a call. Only `Debug.Trace` itself is left out.
-- A function called inside a trace line shows as an added or removed call, because it runs.
-- A function can show as changed with "the same calls" only because of the compiler's optimizer, where the source
-  has `x = !(a == b)`.
+- A function called inside a trace line shows as an added or removed call, because it runs. A property read inside
+  a trace line doesn't show, even if the property has its own `Get` function.
+- A function can show as changed only because one of the scripts was compiled with the optimizer, where the source
+  has `x = !(a == b)` or `x = a && x`, or plain values that the optimizer works out beforehand: `2 + 3`,
+  `"a" + 5`, `2.7 as Int`, or a number given where a text is expected (`SetName(7)` becomes `SetName("7")`).
 - An `If` with nothing in it is left out, so a change to its condition isn't shown.
 
 ### Show one script's listing
