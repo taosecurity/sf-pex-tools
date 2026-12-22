@@ -1202,6 +1202,12 @@ def _changed_functions(old, new):
     return rows, only_traces
 
 
+def _calls_cut(f):
+    """Whether the text of a call in either version of a changed function was cut by _clip (a whole call ends with
+    ")"), so the calls were compared only in their first MAX_TEXT - 3 characters."""
+    return any(c["text"].endswith("...") for fn in (f["old"], f["new"]) if fn for c in fn["calls"])
+
+
 def _by_script_name(found):
     """The scripts of one place, keyed by the name each has inside, so any folder of them can be given. One that
     couldn't be read keeps its path as the key, unless another file holds the script of that name."""
@@ -1264,6 +1270,7 @@ def summary_against(path, original, as_json):
                     _json_function(f["new"] or f["old"])
                     | {"change": f["change"], "heading": _heading(f["new"] or f["old"]),
                        "old_heading": _heading(f["old"]) if f["old"] else None,
+                       "calls_cut": _calls_cut(f),
                        "calls": [{"change": "added" if sign == "+" else "removed", "script": c["script"],
                                   "function": c["function"], "text": c["text"], "count": n}
                                  for sign, c, n in f["calls"]]} for f in r["functions"]]
@@ -1291,8 +1298,7 @@ def summary_against(path, original, as_json):
             for sign, c, n in f["calls"]:
                 say(f"    {sign} {c['text']}  [{c['script']}.{c['function']}]" + (f"  x{n}" if n > 1 else ""))
             if f["change"] == "changed" and not f["calls"] and _comparable(f["old"]) != _comparable(f["new"]):
-                cut = any(c["text"].endswith("...") for c in f["new"]["calls"])  # by _clip; a whole call ends with ")"
-                say("    the same calls" + (f" in their first {MAX_TEXT - 3} characters" if cut else "")
+                say("    the same calls" + (f" in their first {MAX_TEXT - 3} characters" if _calls_cut(f) else "")
                     + ": a value, a condition or the order changed")
         if r.get("only_traces"):
             say(f"  {_n(r['only_traces'], 'function')} changed only in Debug.Trace calls")

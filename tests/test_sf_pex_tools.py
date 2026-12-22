@@ -865,6 +865,22 @@ CHANGED: new.pex
     the same calls in their first 497 characters: a value, a condition or the order changed
 """))
 
+    def test_json_says_when_a_call_was_cut(self):
+        short, long = self.door(self.OLD), self.write("long.pex",
+                                                      with_strings(read(self.door(self.OLD)), {"moved": "x" * 600}))
+        for new, old in ((long, long), (short, long), (long, short)):
+            with self.subTest(new=new, old=old):
+                doc = json.loads(run(pc.main, "summary", new, "--against", old, "--json")[1])
+                cut = {f["name"]: f["calls_cut"] for f in doc["scripts"][0].get("functions", [])}
+                self.assertEqual(cut, {} if new == old else {"::remote_Actor_OnLocationChange": True})
+        later = self.write("later.pex", with_strings(read(long), {"x" * 600: "x" * 599 + "y"}))
+        doc = json.loads(run(pc.main, "summary", later, "--against", long, "--json")[1])
+        self.assertEqual([(f["name"], f["calls"], f["calls_cut"]) for f in doc["scripts"][0]["functions"]],
+                         [("::remote_Actor_OnLocationChange", [], True)])
+        doc = json.loads(run(pc.main, "summary", self.NEW, "--against", self.OLD, "--json")[1])
+        cut = [f["calls_cut"] for s in doc["scripts"] for f in s.get("functions", [])]
+        self.assertEqual(set(cut), {False})
+
     def test_one_script_against_a_folder_is_found_by_its_own_name(self):
         path = self.write("copied.pex", read(self.door(self.NEW)))
         code, out, _ = run(pc.main, "summary", path, "--against", self.OLD)
