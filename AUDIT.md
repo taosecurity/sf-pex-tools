@@ -2,6 +2,17 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.5.0 (2026-12-22)
+
+- Two reviews of everything changed since the 0.4.0 tag, both ending on v0.4.0..8326858: `/code-review high` in 4 rounds, set to show older problems and nits too, and `/security-review` in 1 round.
+- Before the reviews, a bug hunt ran every documented command, and compared this version with the 0.4.0 release in 572 runs on the bundled files. Three outputs differed, all on purpose: the exit code line in the help text, and the values of read-only properties on the screen and in `--json`. On the game's own scripts, the 103 values that `summary` now shows are the 103 in their source. The hunt found no defect.
+- Code review round 1 had 9 findings, 2 of them blocking. After `2>&1 | head -5` a run ended with exit code 120 instead of 2, fixed in 81effca. With two single files whose scripts have different names, `summary --against` showed untouched calls to the script's own functions as changed. 0079914 and e6d6dbc fixed that for calls.
+- Round 2 had 9 findings, 2 of them blocking, both about two script names again: the script's own global functions and its own type also showed as changed. bf495eb fixed them by giving the original the new name before comparing.
+- Round 3 had 10 findings, 5 of them blocking. Four were in that renaming, which could even hide a removed event handler, so 8759ba5 takes it out. As in 0.4.0, whatever names the script's own type shows as changed, and the README names the limit. The fifth was advice to move a damaged archive of an official add-on out of the game's folder, fixed in 9758a4f.
+- Round 4 was clean. It had 8 findings, none of them blocking.
+- We left the findings that don't block alone, except a few that were cheap to fix. Most of the ones left need a full disk, output that is closed early or before the start, a script edited by hand, or files with mismatched names. The rest are about wording or small details of the output.
+- Security review round 1 found nothing. It checked that a mesh stored inside a model is read only within its own block and never opens a file, that names in an archive still can't lead outside the output folder, and that an `extract` stopped by a closed pipe doesn't end as a success. It also checked that nothing read from a file is run, that control characters in names aren't printed raw, that the CI job's rights are the same, and that the new test script holds no user or computer name. It compared 0.4.0 with this version on 28,394 changed copies of the test scripts, and this version hid no change that 0.4.0 showed.
+
 ## Release review of 0.4.0 (2026-12-22)
 
 - Two reviews of everything changed since the 0.3.0 tag, both ending on v0.3.0..025dace: `/code-review high` in 6 rounds and `/security-review` in 2 rounds. Nearly all of the change is the new script, `model_render.py`.
