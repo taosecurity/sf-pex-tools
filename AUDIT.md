@@ -2,6 +2,16 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.5.1 (2026-12-22)
+
+- Two reviews of everything changed since the 0.5.0 tag, both ending on v0.5.0..0c8043c: `/code-review high` in 3 rounds, set to show older problems and nits too, and `/security-review` in 1 round.
+- Before the reviews, a bug hunt ran every documented command, and compared this version with the 0.5.0 release in 572 runs on the bundled files, then on the game's own scripts and the scripts of four mods. The only difference was the new `calls_cut` lines in the `--against` JSON. The Creation Kit's compiler confirmed the README's list of what a `.pex` doesn't store. The hunt found no blocking defect.
+- Code review round 1 had 10 findings, 1 of them blocking, fixed in f6464c0: AGENTS.md said without exception that `compare` says `same` when only a parameter's default value changed. A script that calls its own function and leaves the argument out is `DIFFERENT`.
+- Round 2 had 8 findings, 1 of them blocking, fixed in 43413e4: the README and AGENTS.md said the same about `DebugOnly` and `BetaOnly`. A script that calls such a function is `DIFFERENT` when it is compiled with `-release` (`DebugOnly`) or `-final` (`BetaOnly`). An old version number in the help text of `build_release.py` was fixed too, in 0c8043c.
+- Round 3 was clean. Its 7 findings were all known from rounds 1 and 2, and none of them blocks.
+- We left the findings that don't block alone. Most need a script in a namespace called `Scripts` in a folder without a `Scripts` folder of its own, or a call whose text is longer than 497 characters, which none of the 86,251 calls in the game's scripts is. The rest are about the wording of messages.
+- Security review round 1 found nothing. It checked that the new error for an unsupported archive still stops the run and can't pass as one skipped file, that the name inside a script is only used to match scripts and never becomes a path, and that two files holding one script are still reported. A run on made-up files with path-like names and terminal control characters wrote no file it shouldn't, and printed no raw control character.
+
 ## Release review of 0.5.0 (2026-12-22)
 
 - Two reviews of everything changed since the 0.4.0 tag, both ending on v0.4.0..8326858: `/code-review high` in 4 rounds, set to show older problems and nits too, and `/security-review` in 1 round.
