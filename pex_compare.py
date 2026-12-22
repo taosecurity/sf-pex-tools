@@ -1268,7 +1268,7 @@ def summary_against(path, original, as_json):
         for f in r.get("functions", []):
             heading = _heading(f["new"] or f["old"])
             say(f"  {f['change']} {heading}")
-            if f["change"] == "changed" and _heading(f["old"]) != heading:
+            if f["change"] == "changed" and _heading(f["old"]).lower() != heading.lower():
                 say(f"    was {_heading(f['old'])}")
             for sign, c, n in f["calls"]:
                 say(f"    {sign} {c['text']}  [{c['script']}.{c['function']}]" + (f"  x{n}" if n > 1 else ""))

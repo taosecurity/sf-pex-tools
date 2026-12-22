@@ -783,6 +783,20 @@ A/Scripts/SfPexToolsTest/PexDoor.pex, B/Scripts/SfPexToolsTest/PexDoor.pex)
         self.assertEqual(run(pc.main, "compare", path, self.door(self.OLD))[0], 1)
         self.assertEqual(run(pc.main, "summary", path, "--against", self.door(self.OLD))[:2], (0, "1 script: 1 the same\n"))
 
+    def test_a_heading_spelled_differently_gets_no_was_line(self):
+        data = read(self.door(self.OLD))
+        self.assertEqual(data.count(b"\x03\x64\x00\x00\x00"), 1)  # the whole number 100
+        data = data.replace(b"\x03\x64\x00\x00\x00", b"\x03\x65\x00\x00\x00")
+        new = self.write("PexDoor.pex", with_strings(data, {"aiTimerID": "AITimerId"}))
+        self.assertEqual(run(pc.main, "summary", new, "--against", self.door(self.OLD))[:2], (1, """\
+1 script: 1 changed
+
+CHANGED: PexDoor.pex
+  changed event OnTimer(Int AITimerId)
+    - DoorQuest.SetStage(100)  [quest.SetStage]
+    + DoorQuest.SetStage(101)  [quest.SetStage]
+"""))
+
     def test_one_script_against_a_folder_is_found_by_its_own_name(self):
         path = self.write("copied.pex", read(self.door(self.NEW)))
         code, out, _ = run(pc.main, "summary", path, "--against", self.OLD)
