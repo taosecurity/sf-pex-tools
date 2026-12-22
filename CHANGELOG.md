@@ -30,7 +30,7 @@ The bundled made-up script with read-only properties (part of the output):
 - `summary` showed no value for an AutoReadOnly property (0.3.0 and 0.4.0). It now does, also in `--json` and in `--against`.
 - `summary --against`, each in 0.3.0 and 0.4.0:
   - Two single files that differed only in the script's name counted as the same.
-  - For two single files with different script names, a script's unchanged calls to its own functions could show as removed and added.
+  - For two single files with different script names, whatever named the script's own type showed as changed: calls to its own functions, variables and properties of that type, its structs and its custom events. The original's code is now shown with the new name.
   - An original held by two files that matched none of your scripts was only counted. It is now listed as `DUPLICATE`, with exit code 2.
   - A damaged script could show as a `DUPLICATE` of another file instead of `UNREADABLE`.
   - A script in which two properties, variables, struct members or functions have the same name could count as the same although it had changed. The compiler makes no such script. It is now refused as `UNREADABLE`.

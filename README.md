@@ -271,8 +271,8 @@ python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x8
   The known limits below name the common ones that still show.
 - Not compared: documentation text, property groups, line numbers, and upper or lower case, also in text.
 - Scripts that are only in the original are counted, not listed (`--json` names them). One that can't be read is
-  listed as `UNREADABLE`, and one that two files hold and that matches none of yours as `DUPLICATE`, because either
-  may be the original of a script that shows as new.
+  listed as `UNREADABLE`, because it may be the original of a script that shows as new. One that two files hold is
+  listed as `DUPLICATE`, even if it matches none of yours.
 - Scripts are matched by the name inside them, so any folder that holds them works, and so does one `.pex` file
   against a folder or archive, whatever the file is called. If two files on one side hold the same script, such as
   the options of a download, it is a `DUPLICATE` and not compared. A damaged file is `UNREADABLE`, not a
@@ -281,7 +281,8 @@ python pex_compare.py summary "MyMod - Main.ba2" --against "C:\Program Files (x8
   `UNREADABLE`, because one could hide the other. The compiler makes no such script, and `summary` without
   `--against` still lists it.
 - Two single files are always compared with each other. If the original is one `.pex` file, give one `.pex` file
-  to compare with it.
+  to compare with it. If their scripts have different names, the two names count as the same script, and the lines
+  that show the original's code use the new name.
 - `--calls` can't be used together with `--against`.
 - The exit code is 0 if nothing changed or only `Debug.Trace` calls did, 1 if a script changed or is new, and 2
   if a script couldn't be read or a name is a `DUPLICATE`.

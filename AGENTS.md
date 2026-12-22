@@ -127,7 +127,8 @@ on Windows, and the picture tests skip without numpy and Pillow.
     `changed`, `new`, `only-traces`, `same`, `unreadable` or `duplicate` (the last two with `error`). A script
     that was compared also has `parts` (`change`, `line`), `functions` (the function's fields, then `change`,
     `heading`, `old_heading` and `calls` with `change`, `script`, `function`, `text`, `count`) and `only_traces`
-    (how many functions differ only in trace calls).
+    (how many functions differ only in trace calls). For two single files whose scripts have different names, the
+    first two `parts` lines hold both names, and everything after them uses the new one.
   - A handler for another script's event has the name `::remote_<type>_<event>` in JSON.
 
   Reading the results: calls are rebuilt from the compiled script, so they can differ from the source. A value with no

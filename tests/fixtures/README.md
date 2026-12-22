@@ -16,12 +16,14 @@ Everything here was made for the tests. Nothing comes from the game.
 - `src/details` and `src/details-changed` hold two versions of `Lamp`, a made-up script, that differ in small ways.
   `pex/details` is compiled with `-optimize` and `pex/details-changed` without.
 - `src/read-only` holds `Sign`, a made-up script with read-only properties. `pex/read-only` is its compilation.
+- `src/renamed` holds `Lantern` and `Torch`, one made-up script under two names, which names its own type in many
+  ways. `pex/renamed` is its compilation.
 - `model` holds a made-up model, a table with a mug and a label (`meshes/made/table.nif` and its `.mesh` files), for
   `model_render.py`. `make_model.py` writes it, and a test checks that the files match.
 - `a1.ba2` and `b.ba2` are `pex/a1` and `pex/b` packed with Archive2 (general archive, version 2).
 
 They were made on 2026-11-18 (`Window` and the `array-type` set on 2026-12-21, the rest
-of the `summary` sets, the `details` sets and the `read-only` set on 2026-12-22) with the Steam Creation Kit's `PapyrusCompiler.exe` (no `-release`, and
+of the `summary` sets, the `details` sets, the `read-only` set and the `renamed` set on 2026-12-22) with the Steam Creation Kit's `PapyrusCompiler.exe` (no `-release`, and
 no `-optimize` except where named)
 and `Archive2.exe`, using `make_fixtures.py`:
 
@@ -46,6 +48,8 @@ e2fe00de9af702403d0555e4984564f5ced96fa4dd94e9dc1ec7f02a7c746c1b  pex/array-type
 3397e5ffc913ffd7fb0e5c0d0c42b8569c74dcb052686359ba5bc3181708361e  pex/details/SfPexToolsTest/Lamp.pex
 51890667efcd5626709ee45defb6abed0c56e48aa5d303a4bb511c28edfa40c8  pex/details-changed/SfPexToolsTest/Lamp.pex
 4ce4a443a0ece71cf34478a7bec532dc61714523baf9f2eeec36d84fc8fa0705  pex/read-only/SfPexToolsTest/Sign.pex
+73792a2e044bb8ef5679fcf86f042ad9f78616b42aa8e7f4fa82362c6044c03d  pex/renamed/SfPexToolsTest/Lantern.pex
+3190f57f8e382210de0940498830592ca6f7d3fbd167caac277b7d59499c04e3  pex/renamed/SfPexToolsTest/Torch.pex
 3aa5197cb8b069750851c54270093b501b8b353b3f7793e5b2779ef8f6e7fb73  pex/summary/SfPexToolsTest/PexDoor.pex
 40ae2a40d77a9f880c11ae09ec780ad2fe3450ede10194b9fb03c6169bdb865b  pex/summary/SfPexToolsTest/PexDoorBase.pex
 f07344888e757b3c3ae6098b1c7e25717516723b7c31d193606ab077ad024bc9  pex/summary-changed/SfPexToolsTest/PexDoor.pex
