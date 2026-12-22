@@ -61,7 +61,7 @@ def changelog_entry(version):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tag", help="the git tag being released, e.g. v0.5.0")
+    ap.add_argument("--tag", help="the git tag being released, e.g. v0.5.1")
     ap.add_argument("--allow-dirty", action="store_true",
                     help="build from the files on disk, uncommitted changes included (never for a release)")
     args = ap.parse_args()
