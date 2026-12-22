@@ -9,8 +9,9 @@
 Where files are looked for: the folder above the `meshes` folder the model is in, then each --data, in the
 order given. A --data is a folder (its loose files and its .ba2 archives) or one .ba2 archive. Without
 --data, the game's Data folder is searched in its place (the first one `ba2_extract.py where` shows). A loose
-file beats an archive, as in the game. Among archives, the earlier place wins, and inside one folder the
-archive whose name sorts last.
+file beats an archive, as in the game. Among archives, the earlier place wins. Inside one folder the game's
+own `Starfield - ` archives come after all others, and then the name that sorts last wins (the game's load
+order isn't read).
 
 Options: --view three-quarter (default), front, side, top, or all (the four in one sheet); --size <pixels>
 (the picture is square; default 1024, 64 to 4096); --background <color name or #rrggbb>; --force (replace an
@@ -18,7 +19,8 @@ existing picture); --verbose (log to stderr); --log <file> (log to a file).
 "front" is the side that faces +Y, the way actors face.
 
 It is a shape picture, not a game screenshot: one gray, no textures. Decals and see-through glass are left out
-and counted, told by the material's name: a path with decal, or with glass but neither opaque nor fiberglass.
+and counted, told by the material's name: a path with decal; or a file name with glass, or with clear or
+transparent in a glass folder, and no opaque in the path (fiberglass and hourglass don't count as glass).
 Skipped: hidden objects, editor markers (anything with EditorMarker
 in its name), and every child of a switch node but the active one. Skinned parts are drawn as stored (no
 skeleton). Starfield models only, with their geometry in .mesh files.
@@ -335,7 +337,9 @@ class GameFiles:
             if not os.path.isdir(place):
                 yield place
                 continue
-            for n in sorted(os.listdir(place), key=name_key, reverse=True):
+            # The game's own archives last, so a mod's or an update's copy of a file wins over them.
+            for n in sorted(os.listdir(place), reverse=True,
+                            key=lambda n: (not n.lower().startswith("starfield - "), name_key(n))):
                 if n.lower().endswith(".ba2"):
                     yield os.path.join(place, n)
 
@@ -347,7 +351,12 @@ class GameFiles:
         with open(path, "rb") as f:
             if f.read(12)[8:] == b"DX10":
                 return True                             # textures only
-        archive = ba2_extract.Archive(path)
+        try:
+            archive = ba2_extract.Archive(path)
+        except ba2_extract.BA2Error as e:
+            if path in self.places:                     # named with --data
+                raise
+            raise ModelError(f"{e}. Move it out of the folder, or name the archives to search with --data.")
         kept = 0
         for e in archive.entries:
             if e["key"].startswith(("MESHES/", "GEOMETRIES/")) and e["key"] not in self._packed:
@@ -470,9 +479,12 @@ def draw(parts, view, size, background):
         pictures.append(Image.fromarray(pixels).resize((side, side), Image.BOX))
     if view != "all":
         return pictures[0]
-    sheet = Image.new("RGB", (side * 2, side * 2), background)
+    sheet = Image.new("RGB", (size, size), background)
     ink = (0, 0, 0) if sum(background) > 382 else (255, 255, 255)
-    font = ImageFont.load_default(size=max(10, side // 24))
+    try:
+        font = ImageFont.load_default(size=max(10, side // 24))
+    except TypeError:                               # a Pillow older than 10.1
+        raise ModelError("--view all needs a newer Pillow. Install it with:  python -m pip install pillow==13.0.0")
     for n, (name, picture) in enumerate(zip(names, pictures)):
         corner = (n % 2 * side, n // 2 * side)
         sheet.paste(picture, corner)
@@ -481,9 +493,12 @@ def draw(parts, view, size, background):
 
 
 def _left_out(material):
-    """A decal or see-through glass, by the material's name. The game also has opaque glass, and fiberglass."""
-    name = material.lower()
-    return "decal" in name or ("glass" in name.replace("fiberglass", "") and "opaque" not in name)
+    """A decal or see-through glass, by the material's name. Glass is told by the file name, since the game also
+    keeps solid things in folders called glass; opaque glass, fiberglass and an hourglass's case are drawn."""
+    name = material.lower().replace("/", "\\").replace("fiberglass", "").replace("hourglass", "")
+    file = name.rsplit("\\", 1)[-1]
+    glass = "glass" in file or ("glass" in name and ("clear" in file or "transparent" in file))
+    return "decal" in name or (glass and "opaque" not in name)
 
 
 def _render(args):
@@ -491,7 +506,9 @@ def _render(args):
     out = os.path.abspath(args.picture)
     if not out.lower().endswith(".png"):
         raise ModelError(f"{args.picture}: the picture is a PNG, so its name must end in .png")
-    if os.path.isdir(out) or (os.path.lexists(out) and not args.force):
+    if os.path.isdir(out):
+        raise ModelError(f"{args.picture}: that is a folder. Give the picture another name.")
+    if os.path.lexists(out) and not args.force:
         raise ModelError(f"{args.picture}: already there. Use --force to replace it, or give another name.")
     if not os.path.isdir(os.path.dirname(out)):
         raise ModelError(f"{args.picture}: its folder isn't there. Make the folder first, or give another name.")

@@ -392,13 +392,17 @@ python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2
 - Without `--data`, the game's `Data` folder is searched. A mod's model can use the game's mesh files too, so
   give both: the mod's folder or archive first, then the game's `Data` folder.
 - A `.nif` file on disk inside a `meshes` folder also finds the files in the folder above `meshes`.
-- Loose files beat archives. Among the archives of one folder, the one whose name sorts last wins.
-- A search through all the game's archives took about 10 seconds for one model on the author's PC.
+- Loose files beat archives. Among the archives of one folder, the game's own `Starfield - ` archives come after
+  all others, so a mod's or an update's copy of a file wins. Between two others, the name that sorts last wins: the
+  game's load order isn't read.
+- A search through all the archives in the game's `Data` folder took 8 to 20 seconds for one model on the author's
+  PC, which has 286 of them, mods' archives among them.
 - "front" is the side that faces +Y, the way actors face. Some furniture faces the other way.
 - It is a shape picture, not a game screenshot: one gray, no textures. Decals and see-through glass are left out
-  and counted, told by the material's name: a path with `decal`, or with `glass` but neither `opaque` nor
-  `fiberglass`. Hidden objects and editor markers are not drawn. Skinned parts (clothing, bodies) are drawn as
-  stored, without a skeleton.
+  and counted, told by the material's name: a path with `decal`; or a file name with `glass`, or with `clear` or
+  `transparent` in a glass folder, and no `opaque` in the path (`fiberglass` and `hourglass` don't count as glass).
+  Hidden objects and editor markers are not drawn. Skinned parts (clothing, bodies) are drawn as stored, without a
+  skeleton.
 - It reads Starfield models with their geometry in `.mesh` files. A model that keeps its geometry inside the
   `.nif` is refused.
 - An existing picture is kept unless you add `--force`. `--size` (64 to 4096, default 1024) and `--background` (a

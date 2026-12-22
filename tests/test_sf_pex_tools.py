@@ -1340,6 +1340,14 @@ class ModelReader(Temp):
             with self.assertRaises(mr.ModelError):
                 mr.read_model(whole[:n], "made.nif", None)
 
+    def test_glass_is_told_by_the_file_name(self):
+        for name in ("Glass\\Clear01", "glass\\PlasticCheapTransparent01", "hourglass\\HourGlass_Glass",
+                     "glass/GlassGreen", "a\\Label_Decal"):
+            self.assertTrue(mr._left_out(f"mats\\{name}.mat"), name)
+        for name in ("glass\\Diamond01", "scienceglass\\CellSample", "hourglass\\HourGlass_Case",
+                     "glass\\GlassOpaque01", "PlasticFiberGlass01", "glass/Liquid01"):
+            self.assertFalse(mr._left_out(f"mats\\{name}.mat"), name)
+
     def test_command_without_the_packages_says_what_to_install(self):
         nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
         out_png = os.path.join(self.tmp, "p.png")
@@ -1467,6 +1475,47 @@ class ModelPictures(Temp):
         self.assertIn("size 3.00 x", out)                           # loose beats an earlier archive
         self.write("one/z.ba2", writer.gnrl([("meshes/made/thing.nif", b"not a model\n")]))
         self.refused("z.ba2", "made/thing.nif", os.path.join(self.tmp, "z.png"), "--data", one)   # sorts last
+
+    def test_the_games_own_archives_come_after_all_others(self):
+        nif = nw.nif([nw.node([1]), nw.geometry()])
+        meshes = lambda scale: ("geometries/made/up.mesh", nw.mesh(self.UPRIGHT, scale=scale))
+        self.write("data/Starfield - Meshes01.ba2", writer.gnrl([("meshes/made/thing.nif", nif), meshes(1.0)]))
+        self.write("data/Starfield - MeshesPatch.ba2", writer.gnrl([meshes(2.0)]))
+        folder = os.path.join(self.tmp, "data")
+        _, out = self.draw("made/thing.nif", data=folder)
+        self.assertIn("size 2.00 x", out)                     # between the game's own, the name that sorts last
+        self.write("data/AMod - Main.ba2", writer.gnrl([meshes(3.0)]))
+        _, out = self.draw("made/thing.nif", "--force", data=folder)
+        self.assertIn("size 3.00 x", out)                     # a mod's archive, though its name sorts first
+
+    def test_a_damaged_archive_in_a_folder_says_how_to_get_past_it(self):
+        nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
+        bad = self.write("data/Some - Main.ba2", b"")
+        out_png = os.path.join(self.tmp, "p.png")
+        self.refused("Some - Main.ba2", nif, out_png, "--data", os.path.dirname(bad))
+        self.refused("Move it out of the folder, or name the archives to search with --data", nif, out_png,
+                     "--data", os.path.dirname(bad))
+
+    def test_an_odd_size_sheet_is_the_size_asked(self):
+        sheet, out = self.draw(self.model(), "--view", "all", "--size", "255")
+        self.assertEqual(sheet.size, (255, 255))
+        self.assertIn("255 x 255", out)
+
+    def test_a_pillow_too_old_for_the_sheet_says_what_to_install(self):
+        nif = self.model()
+        with mock.patch("PIL.ImageFont.load_default", side_effect=TypeError("size")):
+            self.refused("python -m pip install pillow==13.0.0", nif, os.path.join(self.tmp, "p.png"), "--data",
+                         self.tmp, "--view", "all")
+
+    def test_a_folder_as_the_picture_is_not_a_job_for_force(self):
+        nif = self.model()
+        folder = os.path.join(self.tmp, "out.png")
+        os.mkdir(folder)
+        for extra in ([], ["--force"]):
+            code, _, err = run(mr.main, nif, folder, "--data", self.tmp, *extra)
+            self.assertEqual(code, 2, err)
+            self.assertIn("that is a folder", err)
+            self.assertNotIn("--force", err)
 
     def test_the_game_folder_is_searched_without_data(self):
         nif = self.write("work/meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
