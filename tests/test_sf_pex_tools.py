@@ -410,6 +410,179 @@ SfPexToolsTest/PexDoor.pex
         self.assertIn('Note("l\\x1b[1md")', out)
 
 
+class SummaryAgainst(Temp):
+    """`summary --against`: src/summary-changed is a changed copy of src/summary, so the expected lines can be read there."""
+    OLD, NEW, OPTIMIZED = (os.path.join(PEX, n) for n in ("summary", "summary-changed", "summary-changed-optimized"))
+
+    def door(self, where):
+        return os.path.join(where, "SfPexToolsTest", "PexDoor.pex")
+
+    def test_lists_only_real_changes(self):
+        code, out, err = run(pc.main, "summary", self.NEW, "--against", self.OLD)
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(out, """\
+3 scripts: 1 changed, 1 new, 1 changed only in Debug.Trace calls
+
+CHANGED: SfPexToolsTest/PexDoor.pex
+  + property globalvariable KeepOpen
+  + struct member Int Visit.Count = 1
+  + guard DoorGuard
+  changed event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    the same calls: a value, a condition or the order changed
+  changed function CleanUp()
+    + IsDisabled()  [ObjectReference.IsDisabled]
+  added function Bool Knock(Int aiTimes)
+    + Note("Knock")  [SfPexToolsTest:PexDoorBase.Note]
+  changed event OnTimer(Int aiTimerID)
+    - DoorQuest.SetStage(100)  [quest.SetStage]
+    + KeepOpen.GetValue()  [globalvariable.GetValue]
+    + DoorQuest.SetStage(200)  [quest.SetStage]
+  removed event OnActivate(objectreference akActionRef)  (state Locked)
+    - Note("Locked")  [SfPexToolsTest:PexDoorBase.Note]
+  1 function changed only in Debug.Trace calls
+
+ONLY TRACES: SfPexToolsTest/PexDoorBase.pex
+  2 functions changed only in Debug.Trace calls
+
+NEW: SfPexToolsTest/Window.pex
+""")
+
+    def test_the_other_way_round_swaps_added_and_removed(self):
+        code, out, _ = run(pc.main, "summary", self.OLD, "--against", self.NEW)
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("2 scripts: 1 changed, 1 changed only in Debug.Trace calls (1 script only in the original)\n"), out)
+        for line in ("  - guard DoorGuard", "  removed function Bool Knock(Int aiTimes)",
+                     "  added event OnActivate(objectreference akActionRef)  (state Locked)"):
+            self.assertIn(line, out.splitlines())
+
+    def test_only_trace_calls_changed_is_not_a_change(self):
+        """OnLoad gained a trace, a condition around nothing but a trace, and the code that builds their text."""
+        new, old = [], []
+        pc.read_pex_bytes(read(self.door(self.NEW)), "new", new)
+        pc.read_pex_bytes(read(self.door(self.OLD)), "old", old)
+        new, old = (next(f for f in o[0]["functions"] if f["name"] == "OnLoad") for o in (new, old))
+        self.assertGreater(len(new["code"]), len(old["code"]) + 10)
+        (new_code, new_traces), (old_code, old_traces) = pc._settled(new), pc._settled(old)
+        self.assertEqual((new_traces, old_traces), (2, 0))
+        self.assertEqual(pc._comparable(new | {"code": new_code}), pc._comparable(old | {"code": old_code}))
+
+    def test_a_script_changed_only_in_trace_calls_exits_0(self):
+        new, old = (os.path.join(where, "SfPexToolsTest", "PexDoorBase.pex") for where in (self.NEW, self.OLD))
+        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (0, """\
+1 script: 1 changed only in Debug.Trace calls
+
+ONLY TRACES: PexDoorBase.pex
+  2 functions changed only in Debug.Trace calls
+"""))
+
+    def test_a_changed_default_is_shown(self):
+        old = os.path.join(self.OLD, "SfPexToolsTest", "PexDoorBase.pex")
+        data = read(old)
+        self.assertEqual(data.count(b"\x03\x14\x00\x00\x00"), 1)  # the whole number 20
+        new = self.write("PexDoorBase.pex", data.replace(b"\x03\x14\x00\x00\x00", b"\x03\x1e\x00\x00\x00"))
+        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (1, """\
+1 script: 1 changed
+
+CHANGED: PexDoorBase.pex
+  - property Int OpenStage = 20  const
+  + property Int OpenStage = 30  const
+"""))
+
+    def test_the_compilers_optimizer_changes_nothing(self):
+        code, out, _ = run(pc.main, "compare", self.NEW, self.OPTIMIZED)
+        self.assertIn("DIFFERENT: SfPexToolsTest/Window.pex", out)
+        self.assertEqual(run(pc.main, "summary", self.NEW, "--against", self.OPTIMIZED)[:2], (0, "3 scripts: 3 the same\n"))
+
+    def test_every_changed_value_name_and_operator_is_seen(self):
+        """One change at a time in Window's code, compiled both ways: none may be taken for the optimizer's doing."""
+        swaps = {"cmp_gt": "cmp_ge", "cmp_lt": "cmp_le", "cmp_eq": "cmp_lt", "iadd": "isub", "jmpf": "jmpt", "jmpt": "jmpf"}
+        for where in (self.NEW, self.OPTIMIZED):
+            objects = []
+            pc.read_pex_bytes(read(os.path.join(where, "SfPexToolsTest", "Window.pex")), "w", objects)
+            fn = next(f for f in objects[0]["functions"] if f["name"] == "Check")
+
+            def comparable(code):
+                return pc._comparable(fn | {"code": pc._settled(fn | {"code": code})[0]})
+
+            base, tried = comparable(fn["code"]), 0
+            for i, (op, args) in enumerate(fn["code"]):
+                changed = [(swaps[op], args)] if op in swaps else []
+                for n, (kind, v) in enumerate(args):
+                    if kind == "int" and not (op in pc.JUMPS and n == pc.JUMPS[op]):
+                        changed.append((op, args[:n] + [(kind, 0 if v else 1)] + args[n + 1:]))
+                    if kind == "ident" and not v.startswith("::"):
+                        changed.append((op, args[:n] + [(kind, v + "2")] + args[n + 1:]))
+                for new in changed:
+                    with self.subTest(where=os.path.basename(where), number=i, op=op, new=new):
+                        tried += 1
+                        self.assertNotEqual(comparable(fn["code"][:i] + [new] + fn["code"][i + 1:]), base)
+            self.assertGreater(tried, 40)
+
+    def test_spelling_is_not_a_change(self):
+        data = read(self.door(self.OLD))
+        path = self.write("PexDoor.pex", data.replace(b"OnLocationChange", b"onlocationCHANGE").replace(b"moved", b"Moved"))
+        self.assertEqual(run(pc.main, "compare", path, self.door(self.OLD))[0], 1)
+        self.assertEqual(run(pc.main, "summary", path, "--against", self.door(self.OLD))[:2], (0, "1 script: 1 the same\n"))
+
+    def test_one_script_against_a_folder_is_found_by_its_own_name(self):
+        path = self.write("copied.pex", read(self.door(self.NEW)))
+        code, out, _ = run(pc.main, "summary", path, "--against", self.OLD)
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("1 script: 1 changed (1 script only in the original)\n\nCHANGED: copied.pex\n"), out)
+        # Its parent is read from the original, so what it inherits has a name.
+        self.assertIn("[SfPexToolsTest:PexDoorBase.Note]", out)
+        self.assertNotIn("?", out)
+
+    def test_changed_flags_and_parameters_are_shown(self):
+        base, objects = [], []
+        for found in (base, objects):
+            pc.read_pex_bytes(read(self.door(self.OLD)), "d", found)
+        objects[0]["properties"][0]["flags"] = (1, 7)
+        objects[0]["autostate"] = "Locked"
+        rows = pc._changed_parts(base[0], objects[0])
+        self.assertEqual([r for r in rows if "state" in r[1]], [("-", "auto state (none)"), ("+", "auto state Locked")])
+        self.assertIn(("+", "property quest DoorQuest  (flags (1, 7))"), rows)
+
+    def test_json(self):
+        code, out, _ = run(pc.main, "summary", self.NEW, "--against", self.OLD, "--json")
+        doc = json.loads(out)
+        self.assertEqual((code, doc["exit_code"], doc["counts"], doc["only_in_original"]), (1, 1, {"changed": 1, "only-traces": 1, "new": 1}, []))
+        door = doc["scripts"][0]
+        self.assertEqual((door["status"], door["only_traces"]), ("changed", 1))
+        self.assertEqual(door["parts"][0], {"change": "added", "line": "property globalvariable KeepOpen"})
+        timer = next(f for f in door["functions"] if f["name"] == "OnTimer")
+        self.assertEqual((timer["change"], timer["old_heading"]), ("changed", "event OnTimer(Int aiTimerID)"))
+        self.assertEqual(timer["calls"][0], {"change": "removed", "script": "quest", "function": "SetStage",
+                                             "text": "DoorQuest.SetStage(100)", "count": 1})
+        out = run(pc.main, "summary", self.OLD, "--against", self.NEW, "--json")[1]
+        self.assertEqual(json.loads(out)["only_in_original"], ["SfPexToolsTest/Window.pex"])
+
+    def test_unreadable_and_duplicate_scripts_exit_2_and_the_rest_is_still_compared(self):
+        old = os.path.join(self.tmp, "old")
+        shutil.copytree(self.OLD, old)
+        self.write(os.path.join("old", "SfPexToolsTest", "PexDoorBase.pex"), read(self.door(self.OLD))[:700])
+        code, out, _ = run(pc.main, "summary", self.NEW, "--against", old)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("3 scripts: 1 changed, 1 new, 1 unreadable\n"), out)
+        self.assertIn("UNREADABLE: SfPexToolsTest/PexDoorBase.pex  (", out)
+        shutil.copytree(self.OLD, os.path.join(old, "Scripts"))
+        code, out, _ = run(pc.main, "summary", self.NEW, "--against", old)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("3 scripts: 1 new, 2 duplicate\n"), out)
+
+    def test_an_instruction_that_does_nothing(self):
+        fn = {"params": [], "locals": [("::temp0", "Int")],
+              "code": [("iadd", [("ident", "::temp0"), ("int", 1), ("int", 2)]), ("nop", []), ("return", [("ident", "::temp0")])]}
+        self.assertEqual(pc._settled(fn), (fn["code"], 0))
+
+    def test_bad_arguments(self):
+        code, _, err = run(pc.main, "summary", self.NEW, "--against", self.OLD, "--calls", "refs")
+        self.assertEqual((code, err), (2, "error: --calls and --against can't be used together\n"))
+        code, _, err = run(pc.main, "summary", self.NEW, "--against", self.tmp)
+        self.assertEqual(code, 2)
+        self.assertIn("no .pex files", err)
+
+
 class Ba2Extract(Temp):
     def test_list_fixture(self):
         code, out, _ = run(bx.main, "list", os.path.join(FIX, "a1.ba2"))

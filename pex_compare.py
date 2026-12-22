@@ -11,6 +11,7 @@ order, and writes a plain listing. Two scripts are equivalent when their listing
   python -I pex_compare.py dump    <file.pex>                  print the listing
   python -I pex_compare.py compare <A> <B>                     compare two scripts, or every script in two places
   python -I pex_compare.py summary <A>                         what a script, or every script in one place, does
+  python -I pex_compare.py summary <A> --against <original>    what it changed from the original
 
 <A> and <B> are two .pex files, or two collections of scripts in any mix: a folder (searched below it) or a
 .ba2 archive (read in memory, nothing is extracted). Scripts are matched by their path under "Scripts/".
@@ -20,6 +21,15 @@ functions each one calls with a count, after a total for all the scripts. --call
 those functions instead, each with what it is called on and its arguments (as code rebuilt from the compiled
 script, so it can differ from the source); --calls refs stands for the game functions that move, disable or
 delete references.
+
+summary <A> --against <original> shows only what <A> changed from the original scripts of the same name (such as the
+game's, in "Starfield - Misc.ba2"): the properties, variables, struct members, guards and functions added (+),
+removed (-) or changed, and the calls each function gained or lost, with their arguments. Added, removed or changed
+Debug.Trace calls don't count as a change, nor do the instructions that only build their text; a function called
+inside a trace line does, because it runs. Differences that come only from compiling with or without the compiler's
+optimizer don't count either. Not compared: documentation text, property groups, line numbers, and upper or lower
+case, also in text (the compiler changes it by itself). Scripts only in the original are counted, not listed
+(--json names them).
 
 Options (after the command): --ignore-debug (compare, dump: leave out line-number debug info, which changes when
 only comments or blank lines move), --json (compare, summary: machine-readable result), --verbose (log to
@@ -31,8 +41,9 @@ and by whom it was built (the source file's folder, the user name and the machin
 a "# not compared" line). Instruction order inside a function is always compared as written.
 Two files that match one script name (Scripts/X.pex and X.pex, or names differing only in case) are
 reported as DUPLICATE and not compared; the other scripts still are.
-Exit codes: 0 all equivalent (dump, summary: everything was read), 1 differences found, 2 a file could not be
-read, a DUPLICATE name, or bad arguments.
+Exit codes: 0 all equivalent (dump, summary: everything was read; summary --against: nothing changed, or only
+Debug.Trace calls), 1 differences found (summary --against: a changed or new script), 2 a file could not be read,
+a DUPLICATE name, or bad arguments.
 It only reads files; it never writes them.
 """
 import argparse
@@ -268,14 +279,20 @@ def _read_into(data, name, out, objects):
         obj = {"name": oname, "extends": parent, "properties": [], "variables": [], "functions": []}
         objects.append(obj)
         out.append(f"object {oname} extends {parent!r}")
-        out.append(f"  doc {r.sref()!r}  const {r.u8()}  userflags {r.u32():#x}  autostate {r.sref()!r}")
+        odoc, oconst, oflags, autostate = r.sref(), r.u8(), r.u32(), r.sref()
+        out.append(f"  doc {odoc!r}  const {oconst}  userflags {oflags:#x}  autostate {autostate!r}")
+        obj.update({"flags": (oconst, oflags), "autostate": autostate, "members": [], "guards": []})
         structs = []
         for _ in range(r.u16()):
-            block = [f"  struct {r.sref()}"]
+            sname = r.sref()
+            block = [f"  struct {sname}"]
             for _ in range(r.u16()):
                 mname, mtype, mflags = r.sref(), r.sref(), r.u32()
-                mval, mconst, mdoc = _listed(r.typed()), r.u8(), r.sref()
-                block.append(f"    member {mname} : {mtype}  flags {mflags:#x} = {mval}  const {mconst}  doc {mdoc!r}")
+                mval, mconst, mdoc = r.typed(), r.u8(), r.sref()
+                block.append(f"    member {mname} : {mtype}  flags {mflags:#x} = {_listed(mval)}  const {mconst}  "
+                             f"doc {mdoc!r}")
+                obj["members"].append({"name": f"{sname}.{mname}", "type": mtype, "value": mval, "const": bool(mconst),
+                                       "flags": mflags})
             # Struct members are used by name, and their table order changes between builds of the same
             # source; the declared order is compared through the "debug structorder" line instead.
             structs.append(block[:1] + sorted(block[1:]))
@@ -284,8 +301,11 @@ def _read_into(data, name, out, objects):
             vname, vtype, vflags = r.sref(), r.sref(), r.u32()
             vval, vconst = r.typed(), r.u8()
             variables.append(f"  variable {vname} : {vtype}  flags {vflags:#x} = {_listed(vval)}  const {vconst}")
-            obj["variables"].append({"name": vname, "type": vtype, "value": vval, "const": bool(vconst)})
-        guards = [f"  guard {r.sref()}" for _ in range(r.u16())] if starfield else []
+            obj["variables"].append({"name": vname, "type": vtype, "value": vval, "const": bool(vconst),
+                                     "flags": vflags})
+        if starfield:
+            obj["guards"] = [r.sref() for _ in range(r.u16())]
+        guards = [f"  guard {g}" for g in obj["guards"]]
         properties = []
         for _ in range(r.u16()):
             pname, ptype, pdoc, pflags, pfl = r.sref(), r.sref(), r.sref(), r.u32(), r.u8()
@@ -301,7 +321,7 @@ def _read_into(data, name, out, objects):
                         block += [f"    {kind}"] + lines
                         obj["functions"].append(fn | {"name": pname, "state": "", "kind": kind})
                         n_functions += 1
-            obj["properties"].append({"name": pname, "type": ptype, "autovar": autovar})
+            obj["properties"].append({"name": pname, "type": ptype, "autovar": autovar, "flags": (pflags, pfl)})
             properties.append(block)
         states = []
         for _ in range(r.u16()):
@@ -641,29 +661,29 @@ def _heading(fn):
 
 
 def _read_scripts(path):
-    """Every script in one place, in name order: {"script", "status": "read", "objects"} or, with "error",
-    "unreadable" or "duplicate"."""
+    """(every script in one place, in name order, by its match key; whether the place is one .pex file). Each script is
+    {"script", "status": "read", "objects"} or, with "error", "unreadable" or "duplicate"."""
     src = Source(path)
     try:
         if not src.scripts:
             raise ValueError(f"no .pex files found in {path}")
         if src.archive:
             src.archive.check_can_unpack([src.entry[k] for k in src.entry if k not in src.duplicates])
-        found = []
+        found = {}
         for key in sorted(src.scripts):
             label, loader, shown = src.scripts[key]
             if key in src.duplicates:
-                found.append({"script": shown, "status": "duplicate",
-                              "error": "more than one file matches this name: " + ", ".join(src.duplicates[key])})
+                found[key] = {"script": shown, "status": "duplicate",
+                              "error": "more than one file matches this name: " + ", ".join(src.duplicates[key])}
                 continue
             objects = []
             try:
                 read_pex_bytes(loader(), label, objects)
-                found.append({"script": shown, "status": "read", "objects": objects})
+                found[key] = {"script": shown, "status": "read", "objects": objects}
             except (PexError, ba2_extract.EntryError, OSError) as e:
-                found.append({"script": shown, "status": "unreadable", "error": str(e)})
+                found[key] = {"script": shown, "status": "unreadable", "error": str(e)}
                 log(f"unreadable {shown}: {e!r}")
-        return found
+        return found, src.single
     finally:
         src.close()
 
@@ -678,17 +698,18 @@ def _lineage(name, known):
     return scripts, name
 
 
-def _add_calls(objects, with_text):
+def _add_calls(objects, with_text, others=()):
     """Gives every function its "calls". Papyrus ignores case and each script spells names its own way, so each name
     gets one spelling. A call to something its script inherits is listed under the script that has it, as far as the
-    scripts read here show that; "own" means one of them has it."""
+    scripts read here show that; "own" means one of them has it. `others` are scripts to look things up in, for any
+    script `objects` doesn't have."""
     known, functions = {}, {}
-    for o in objects:
+    spellings = collections.defaultdict(collections.Counter)
+    for o in [*objects, *others]:
         if known.setdefault(o["name"].lower(), o) is o:
             functions[o["name"].lower()] = {f["name"].lower() for f in o["functions"]}
-    spellings = collections.defaultdict(collections.Counter)
+            spellings[o["name"].lower()][o["name"]] += 1
     for o in objects:
-        spellings[o["name"].lower()][o["name"]] += 1
         parents = _lineage(o["extends"], known)[0]
         inherited = [v for parent in reversed(parents) for v in parent["variables"]]
         for fn in o["functions"]:
@@ -725,7 +746,7 @@ def summary(path, calls_wanted, as_json):
             raise ValueError("--calls needs at least one function name, such as --calls SetStage,Debug.Trace")
         if "refs" in wanted:
             wanted = wanted - {"refs"} | {n.lower() for n in REF_CALLS}
-    found = _read_scripts(path)
+    found = list(_read_scripts(path)[0].values())
     status = 0 if all(s["status"] == "read" for s in found) else 2
     objects = [o for s in found for o in s.get("objects", [])]
     _add_calls(objects, wanted is not None)
@@ -794,12 +815,17 @@ def _with_defaults(obj):
 def _fields(obj, kind):
     properties, variables = _with_defaults(obj)
     if kind == "properties":
-        rows = [("property", p["name"], p["type"], v) for p, v in properties]
+        rows = [("property", p["name"], p, v) for p, v in properties]
     else:
-        rows = [("variable", _plain(v["name"]), v["type"], v) for v in variables]
-    for word, name, ty, v in rows:
-        yield (f"{word} {ty} {name}" + (f" = {_literal(v['value'])}" if v and v["value"][0] != "None" else "")
-               + ("  const" if v and v["const"] else ""))
+        rows = [("variable", _plain(v["name"]), v, v) for v in variables]
+    for row in rows:
+        yield _field_line(row)
+
+
+def _field_line(row):
+    word, name, x, v = row
+    return (f"{word} {x['type']} {name}" + (f" = {_literal(v['value'])}" if v and v["value"][0] != "None" else "")
+            + ("  const" if v and v["const"] else ""))
 
 
 def _json_object(obj):
@@ -849,6 +875,322 @@ def _show_matches(found, wanted, result, first, as_json):
     return result["exit_code"]
 
 
+# ---------------------------------------------------------------- what changed from another version
+RUNS_CODE = {"callmethod", "callstatic", "callparent", "try_lock_guards"}  # kept even when only a trace used the result
+JUMPS = {"jmp": 0, "jmpt": 1, "jmpf": 1}  # which argument says how far
+
+
+def _is_trace(op, args):
+    return op == "callstatic" and [str(v).lower() for _, v in args[:2]] == ["debug", "trace"]
+
+
+def _temporary(typed):
+    return typed[0] == "ident" and typed[1].startswith("::temp")
+
+
+def _result_at(op):
+    """Which argument names the variable an instruction sets, or None."""
+    return None if op in SETS_NOTHING else RESULT_AT.get(op, 0)
+
+
+def _constant(op, args, type_name):
+    """The plain value that a conversion or a minus sign makes of a plain value, or None."""
+    kind, v = args[1]
+    if op == "cast" and type_name == "bool" and kind in ("None", "int"):
+        return "bool", bool(v)
+    if op == "cast" and kind == "None":
+        return args[1]
+    if op == "cast" and kind == "int" and type_name == "float":
+        return "float", struct.unpack("<f", struct.pack("<f", v))[0]
+    if (op, kind) in (("ineg", "int"), ("fneg", "float")):
+        return kind, -v
+    return None
+
+
+def _settled(fn):
+    """(a function's instructions without what doesn't matter for comparing, how many Debug.Trace calls that left out).
+    Left out with those calls is what nothing uses once they are gone: the instructions that only built their text, and
+    a test with nothing left to skip. A function called inside a trace line stays, because it runs.
+    The game's scripts were compiled with the compiler's optimizer and most mods' weren't, so its two savings are made
+    here for every script: a result goes straight to its variable, not through a temporary one (_joined does that for
+    a && b), and a plain value is converted beforehand (1.0, not 1 turned into a Float)."""
+    code = [(op, list(args)) for op, args in fn["code"]]
+    types = {n: ty.lower() for n, ty in fn["locals"]}
+    targets = {}  # number of a jump -> number of the instruction it goes to
+    for i, (op, args) in enumerate(code):
+        if op in JUMPS and args[JUMPS[op]][0] == "int":
+            targets[i] = min(max(i + args[JUMPS[op]][1], 0), len(code))
+
+    values, landings = {}, set(targets.values())  # temporary variable -> its plain value
+    for i, (op, args) in enumerate(code):
+        if i in landings:
+            values.clear()
+        at = _result_at(op)
+        for n, a in enumerate(args):
+            if n != at and _temporary(a):
+                args[n] = values.get(a[1], a)
+        if at is not None and _temporary(args[at]):
+            value = _constant(op, args, types.get(args[at][1])) if op in ("cast", "ineg", "fneg") else None
+            values.pop(args[at][1], None)
+            if value:
+                values[args[at][1]] = value
+
+    kept = [not _is_trace(op, args) for op, args in code]
+    traces = kept.count(False)
+
+    def places():
+        """For each instruction, and the end: its number among those kept."""
+        found = [0]
+        for k in kept:
+            found.append(found[-1] + k)
+        return found
+
+    before = None
+    while before != sum(kept):
+        before, place = sum(kept), places()
+        used = set()  # temporaries that a later instruction reads
+        for i in reversed(range(len(code))):  # what nothing uses
+            if not kept[i]:
+                continue
+            op, args = code[i]
+            at = _result_at(op)
+            sets = args[at][1] if at is not None and _temporary(args[at]) else None
+            if (i in targets and place[targets[i]] == place[i] + 1
+                    or sets and sets not in used and op not in RUNS_CODE):
+                kept[i] = False
+                continue
+            used.discard(sets)
+            used.update(a[1] for n, a in enumerate(args) if n != at and _temporary(a))
+        place = places()
+        landings = {place[t] for i, t in targets.items() if kept[i]}
+        used, following, used_after = set(), None, set()
+        for i in reversed(range(len(code))):  # a result that only the next instruction copies to a variable
+            if not kept[i]:
+                continue
+            op, args = code[i]
+            at = _result_at(op)
+            sets = args[at][1] if at is not None and _temporary(args[at]) else None
+            if sets and following is not None and place[following] not in landings:
+                copy, copied = code[following]
+                if copy == "assign" and copied[1] == args[at] and sets not in used_after:
+                    args[at], kept[following], used = copied[0], False, set(used_after)
+                    sets = args[at][1] if _temporary(args[at]) else None
+            following, used_after = i, set(used)
+            used.discard(sets)
+            used.update(a[1] for n, a in enumerate(args) if n != at and _temporary(a))
+
+    for i, (op, args) in enumerate(code):
+        if kept[i] and op == "assign" and _temporary(args[1]):
+            kept[i] = not _joined(code, kept, places(), targets, i)
+
+    place, settled = places(), []
+    for i, (op, args) in enumerate(code):
+        if i in targets:
+            args[JUMPS[op]] = ("int", place[targets[i]] - place[i])
+        if kept[i]:
+            settled.append((op, args))
+    return settled, traces
+
+
+def _joined(code, kept, place, targets, end):
+    """x = a && b compiles to: t = a; if t is false skip to the end; t = b; and at the end x = t. This makes it set x all
+    along, as the optimizer does, and returns whether it did (then the assignment at `end` isn't needed)."""
+    into, temp = code[end][1]
+    jumps = {i: place[t] for i, t in targets.items() if kept[i]}
+    start = end
+    while True:  # back to the first a, past every jump into what was found so far
+        into_it = [i for i, t in jumps.items() if i < start and (place[start] < t < place[end] or t == place[end])]
+        if not into_it:
+            break
+        first = min(into_it)
+        if code[first][0] == "jmp" or code[first][1][0] != temp:
+            return False
+        start = next((i for i in reversed(range(first)) if kept[i] and _result_at(code[i][0]) is not None
+                      and code[i][1][_result_at(code[i][0])] == temp), None)
+        if start is None:
+            return False
+    region = [i for i in range(start, end) if kept[i]]
+    if start == end or any(into in code[i][1] for i in region):
+        return False
+    for i in region:
+        code[i][1][:] = [into if a == temp else a for a in code[i][1]]
+    return True
+
+
+def _comparable(fn):
+    """A function's instructions as text that is the same for the same code. Each value kept in a temporary variable
+    gets its own number, because the compiler reuses and renumbers those; every variable is shown with its type.
+    All in lower case: the compiler stores one spelling per script for names and text alike, so adding a function
+    Knock turns the text "knock" into "Knock"."""
+    types = {n.lower(): ty.lower() for n, ty in fn["params"] + fn["locals"]}
+    numbers, lines = {}, []
+
+    def text(typed):
+        if typed[0] != "ident":
+            return _listed(typed).lower()
+        name = typed[1].lower()
+        return f"{numbers.get(name, name)}:{types.get(name, '')}"
+
+    for op, args in fn["code"]:
+        shown = [text(a) for a in args]
+        at = _result_at(op)
+        if at is not None and _temporary(args[at]):
+            numbers[args[at][1].lower()] = f"::t{len(lines)}"
+            shown[at] = text(args[at])
+        lines.append(f"{op} " + ", ".join(shown))
+    return lines
+
+
+def _parts(obj):
+    """Everything a script has besides code, as {what it is: (value to compare, line to show, flags)}."""
+    parts = {("script",): (obj["extends"].lower(), f"extends {obj['extends']}", obj["flags"]),
+             ("state",): (obj["autostate"].lower(), f"auto state {obj['autostate'] or '(none)'}", None)}
+    properties, variables = _with_defaults(obj)
+    rows = [("property", p["name"], p, v) for p, v in properties]
+    rows += [("variable", _plain(v["name"]), v, v) for v in variables]
+    rows += [("struct member", m["name"], m, m) for m in sorted(obj["members"], key=lambda m: m["name"].lower())]
+    for (word, name, x, v), line in zip(rows, map(_field_line, rows)):
+        same = (x["type"].lower(), _listed(v["value"]).lower() if v else None, v and v["const"])
+        parts[(word, name.lower())] = (same, line, x["flags"])
+    for g in sorted(obj["guards"], key=str.lower):
+        parts[("guard", g.lower())] = (None, f"guard {g}", None)
+    return parts
+
+
+def _changed_parts(old, new):
+    """[("-" or "+", line)] for every property, variable and so on that isn't the same in both scripts"""
+    a, b, rows = _parts(old), _parts(new), []
+    for key in [*a, *(k for k in b if k not in a)]:
+        x, y = a.get(key), b.get(key)
+        if x and y and (x[0], x[2]) == (y[0], y[2]):
+            continue
+        note = x and y and x[2] != y[2]
+        for sign, part in (("-", x), ("+", y)):
+            if part:
+                rows.append((sign, part[1] + (f"  (flags {part[2]})" if note else "")))
+    return rows
+
+
+def _changed_calls(old, new):
+    """[("-" or "+", call, count)]: the calls, with their arguments, that only one of two functions makes, or makes
+    more often"""
+    sides = []
+    for fn in (old, new):
+        calls = {}  # the call as text, in lower case -> [the call, count]
+        for c in fn["calls"] if fn else ():
+            calls.setdefault(c["text"].lower(), [c, 0])[1] += 1
+        sides.append(calls)
+    rows = []
+    for sign, mine, other in (("-", *sides), ("+", *reversed(sides))):
+        for text, (call, count) in mine.items():
+            more = count - other.get(text, (None, 0))[1]
+            if more > 0:
+                rows.append((sign, call, more))
+    return rows
+
+
+def _changed_functions(old, new):
+    """(the functions added, removed or changed, how many differ only in their Debug.Trace calls)"""
+    def by_name(obj):
+        return {(f["state"].lower(), f["name"].lower(), f["kind"] if f["kind"] in ("get", "set") else ""): f
+                for f in obj["functions"]}
+
+    def signature(fn):
+        return (fn["returns"].lower(), [(n.lower(), ty.lower()) for n, ty in fn["params"]], fn["native"])
+
+    a, b, rows, only_traces = by_name(old), by_name(new), [], 0
+    for key in sorted(a.keys() | b.keys()):
+        x, y = a.get(key), b.get(key)
+        if x and y and signature(x) == signature(y) and _comparable(x) == _comparable(y):
+            only_traces += x["traces"] != y["traces"]
+            continue
+        rows.append({"change": "changed" if x and y else "added" if y else "removed", "old": x, "new": y,
+                     "calls": _changed_calls(x, y)})
+    return rows, only_traces
+
+
+def _by_script_name(found):
+    """One script read from a file of its own, keyed by the name it has inside, as a folder or archive has it."""
+    for s in found.values():
+        for o in s.get("objects", []):
+            return {_key(o["name"].replace(":", "/") + ".pex"): s}
+    return found
+
+
+def summary_against(path, original, as_json):
+    """`summary --against`: what the scripts in `path` changed from the ones of the same name in `original`."""
+    (new, new_single), (old, old_single) = _read_scripts(path), _read_scripts(original)
+    if new_single and old_single:
+        old = dict(zip(new, old.values()))
+    elif new_single:
+        new = _by_script_name(new)
+    elif old_single:
+        old = _by_script_name(old)
+    everything = [[o for s in side.values() for o in s.get("objects", [])] for side in (new, old)]
+    for side, others in ((new, everything[0] + everything[1]), (old, everything[1] + everything[0])):
+        objects = [o for k in side if k in new and k in old for o in side[k].get("objects", [])]
+        for fn in (fn for o in objects for fn in o["functions"]):
+            fn["code"], fn["traces"] = _settled(fn)
+        _add_calls(objects, True, others)
+    results = []
+    for key, s in new.items():
+        was = old.get(key)
+        r = {"script": s["script"], "status": "new"}
+        results.append(r)
+        bad = next((x for x in (s, was) if x and x["status"] != "read"), None)
+        if bad:
+            r.update({"status": bad["status"], "error": bad["error"]})
+        elif was and (len(s["objects"]), len(was["objects"])) != (1, 1):
+            r.update({"status": "unreadable", "error": "a file that doesn't hold exactly one script can't be compared"})
+        elif was:
+            r["parts"] = _changed_parts(was["objects"][0], s["objects"][0])
+            r["functions"], r["only_traces"] = _changed_functions(was["objects"][0], s["objects"][0])
+            r["status"] = "changed" if r["parts"] or r["functions"] else "only-traces" if r["only_traces"] else "same"
+        log(f"compared {s['script']}: {r['status']}")
+    counts = collections.Counter(r["status"] for r in results)
+    status = 2 if counts["unreadable"] + counts["duplicate"] else 1 if counts["changed"] + counts["new"] else 0
+    only_old = [old[k]["script"] for k in old if k not in new]
+    if as_json:
+        for r in results:
+            if "parts" in r:
+                r["parts"] = [{"change": "added" if sign == "+" else "removed", "line": line} for sign, line in r["parts"]]
+                r["functions"] = [
+                    _json_function(f["new"] or f["old"])
+                    | {"change": f["change"], "heading": _heading(f["new"] or f["old"]),
+                       "old_heading": _heading(f["old"]) if f["old"] else None,
+                       "calls": [{"change": "added" if sign == "+" else "removed", "script": c["script"],
+                                  "function": c["function"], "text": c["text"], "count": n}
+                                 for sign, c, n in f["calls"]]} for f in r["functions"]]
+        print(json.dumps(_json_text({"tool": "sf-pex-tools pex_compare", "version": VERSION, "path": path,
+                                     "against": original, "exit_code": status, "counts": dict(counts),
+                                     "only_in_original": only_old, "scripts": results}), indent=2))
+        return status
+    words = {"changed": "changed", "new": "new", "only-traces": "changed only in Debug.Trace calls", "same": "the same",
+             "unreadable": "unreadable", "duplicate": "duplicate"}
+    say(f"{_n(len(results), 'script')}: " + ", ".join(f"{counts[k]:,} {w}" for k, w in words.items() if counts[k])
+        + (f" ({_n(len(only_old), 'script')} only in the original)" if only_old else ""))
+    for r in results:
+        if r["status"] == "same":
+            continue
+        say("")
+        say(f"{words[r['status']].upper() if r['status'] != 'only-traces' else 'ONLY TRACES'}: {r['script']}"
+            + (f"  ({r['error']})" if "error" in r else ""))
+        for sign, line in r.get("parts", []):
+            say(f"  {sign} {line}")
+        for f in r.get("functions", []):
+            heading = _heading(f["new"] or f["old"])
+            say(f"  {f['change']} {heading}")
+            if f["change"] == "changed" and _heading(f["old"]) != heading:
+                say(f"    was {_heading(f['old'])}")
+            for sign, c, n in f["calls"]:
+                say(f"    {sign} {c['text']}  [{c['script']}.{c['function']}]" + (f"  x{n}" if n > 1 else ""))
+            if f["change"] == "changed" and not f["calls"]:
+                say("    the same calls: a value, a condition or the order changed")
+        if r.get("only_traces"):
+            say(f"  {_n(r['only_traces'], 'function')} changed only in Debug.Trace calls")
+    return status
+
+
 _Parser = ba2_extract._Parser
 
 
@@ -861,7 +1203,9 @@ def main(argv=None):
     common.add_argument("--log", metavar="FILE", help="append the same log to FILE")
     p = _Parser(prog="pex_compare.py", description="Compare compiled Papyrus scripts by meaning, not by bytes, "
                 "and summarize what they do. Options go after the command name.",
-                epilog="Exit codes: 0 all equivalent (dump, summary: everything was read), 1 differences found, 2 unreadable file, DUPLICATE name or bad arguments.")
+                epilog="Exit codes: 0 all equivalent (dump, summary: everything was read; "
+                       "summary --against: nothing but Debug.Trace calls changed), 1 differences found, "
+                       "2 unreadable file, DUPLICATE name or bad arguments.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = p.add_subparsers(dest="cmd", metavar="command", parser_class=_Parser)
     s = sub.add_parser("dump", parents=[debug, common], help="print one script's listing")
@@ -876,6 +1220,9 @@ def main(argv=None):
                    help="show only the calls to these functions, with what each is called on and its arguments "
                         "(names separated by commas, such as SetStage,Debug.Trace; refs stands for: "
                         + ", ".join(REF_CALLS) + ")")
+    s.add_argument("--against", metavar="ORIGINAL",
+                   help="show only what changed from the scripts of the same name in ORIGINAL (a script, a folder or a "
+                        ".ba2 archive), leaving out Debug.Trace calls")
     s.add_argument("--json", action="store_true", help="print the result as JSON")
     args = p.parse_args(argv)
     if not args.cmd:
@@ -896,6 +1243,10 @@ def main(argv=None):
                 log(f"failed: {e!r}")
                 return 2
         if args.cmd == "summary":
+            if args.against is not None:
+                if args.calls is not None:
+                    raise ValueError("--calls and --against can't be used together")
+                return summary_against(args.path, args.against, args.json)
             return summary(args.path, args.calls, args.json)
         return compare(args.a, args.b, args.ignore_debug, args.json)
     except (OSError, ValueError, ba2_extract.BA2Error) as e:

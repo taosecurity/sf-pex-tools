@@ -10,7 +10,8 @@ needed only as compiler imports. Nothing from it is copied into the fixtures.
 
 It compiles src/v1 twice (pex/a1 and pex/a2: the same source, so the scripts are equivalent but the bytes
 differ) and src/v2 once (pex/b: one changed constant in Alpha, one added comment in Beta), without -release,
-compiles src/summary once (pex/summary: two scripts for the `summary` tests, one the parent of the other),
+compiles src/summary once (pex/summary: two scripts for the `summary` tests, one the parent of the other) and
+src/summary-changed twice (pex/summary-changed, and pex/summary-changed-optimized with -optimize),
 then packs pex/a1 into a1.ba2 and pex/b into b.ba2 with Archive2, and prints the SHA-256 of every file.
 """
 import argparse
@@ -24,13 +25,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = ("Alpha", "Beta")
 
 
-def compile_set(tools, imports, src, out, scripts=SCRIPTS):
+def compile_set(tools, imports, src, out, scripts=SCRIPTS, extra=()):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     flags = os.path.join(imports, "Starfield_Papyrus_Flags.flg")
     for name in scripts:
         cmd = [os.path.join(tools, "Papyrus Compiler", "PapyrusCompiler.exe"), f"SfPexToolsTest\\{name}.psc",
-               f"-i={src};{imports}", f"-f={flags}", f"-o={out}"]
+               f"-i={src};{imports}", f"-f={flags}", f"-o={out}", *extra]
         r = subprocess.run(cmd, cwd=src, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         target = os.path.join(out, "SfPexToolsTest", f"{name}.pex")
         if not os.path.isfile(target):
@@ -62,6 +63,9 @@ def main():
     compile_set(a.tools, a.imports, os.path.join(HERE, "src", "v2"), os.path.join(pex, "b"))
     compile_set(a.tools, a.imports, os.path.join(HERE, "src", "summary"), os.path.join(pex, "summary"),
                 ("PexDoorBase", "PexDoor"))
+    for name, extra in (("summary-changed", ()), ("summary-changed-optimized", ("-optimize",))):
+        compile_set(a.tools, a.imports, os.path.join(HERE, "src", "summary-changed"), os.path.join(pex, name),
+                    ("PexDoorBase", "PexDoor", "Window"), extra)
     pack(a.tools, os.path.join(pex, "a1"), os.path.join(HERE, "a1.ba2"))
     pack(a.tools, os.path.join(pex, "b"), os.path.join(HERE, "b.ba2"))
     for root, _, names in os.walk(HERE):

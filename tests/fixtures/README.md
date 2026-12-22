@@ -9,9 +9,12 @@ Everything here was made for the tests. Nothing comes from the game.
   `pex/b` is `src/v2`.
 - `src/summary` holds two more made-up scripts for the `summary` tests: `PexDoor` extends `PexDoorBase`, handles another
   script's event and builds its call arguments from other values. `pex/summary` is its compilation.
+- `src/summary-changed` is a changed copy of `src/summary` with one more script, `Window`, for `summary --against`.
+  `pex/summary-changed` is its compilation, and `pex/summary-changed-optimized` the same with `-optimize`.
 - `a1.ba2` and `b.ba2` are `pex/a1` and `pex/b` packed with Archive2 (general archive, version 2).
 
-They were made on 2026-11-18 (`summary` on 2026-12-22) with the Steam Creation Kit's `PapyrusCompiler.exe` (no `-release`, no `-optimize`)
+They were made on 2026-11-18 (`Window` on 2026-12-21, the rest of the `summary` sets on 2026-12-22) with the Steam Creation Kit's `PapyrusCompiler.exe` (no `-release`, and
+no `-optimize` except where named)
 and `Archive2.exe`, using `make_fixtures.py`:
 
 ```
@@ -33,6 +36,12 @@ fd67426d88afc48a00f7cf2114086c9f9b398e0cee036ff32c02e408763fb493  a1.ba2
 547b66bb2754b80d720b06d81fe395eaae1bd50f3df27ba8a50dd0b9f2b2ebd1  pex/b/SfPexToolsTest/Beta.pex
 3aa5197cb8b069750851c54270093b501b8b353b3f7793e5b2779ef8f6e7fb73  pex/summary/SfPexToolsTest/PexDoor.pex
 40ae2a40d77a9f880c11ae09ec780ad2fe3450ede10194b9fb03c6169bdb865b  pex/summary/SfPexToolsTest/PexDoorBase.pex
+f07344888e757b3c3ae6098b1c7e25717516723b7c31d193606ab077ad024bc9  pex/summary-changed/SfPexToolsTest/PexDoor.pex
+5a65ade4198e6d2ae5af4a23231cbfad99768ce35fd04d8b6868dce50524ab09  pex/summary-changed/SfPexToolsTest/PexDoorBase.pex
+0285509d9b2ac53d749bdc03cd834f3e616dda8948685b6bb1769410315745fc  pex/summary-changed/SfPexToolsTest/Window.pex
+cf7fb3e711005ce364c4d65eae4429045089b54e6b3f3a6158dfc8e6fda8d70a  pex/summary-changed-optimized/SfPexToolsTest/PexDoor.pex
+f9b219505f48c4225dad6c202a102129eaf7375caf06e9c4a7e7b88482211695  pex/summary-changed-optimized/SfPexToolsTest/PexDoorBase.pex
+f42b51579cf9963511453a975bff50298522c64627766e7f26b08bf568657a9b  pex/summary-changed-optimized/SfPexToolsTest/Window.pex
 ```
 
 Other archive kinds (LZ4, stored, version 1 and 8, textures, damaged archives) are built during the tests by
