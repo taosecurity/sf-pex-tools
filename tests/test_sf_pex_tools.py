@@ -441,6 +441,13 @@ SfPexToolsTest/PexDoor.pex
         self.assertEqual([line.split("(")[0].strip() for line in out.splitlines() if line.startswith("    ")],
                          ["Marker.MoveTo", "Marker.DisableNoWait", "Marker.Delete"])
 
+    def test_calls_refs_finds_docking_and_snapping_into_furniture(self):
+        door = read(os.path.join(self.DOORS, "SfPexToolsTest", "PexDoor.pex"))
+        for name in ("InstantDock", "InstantUndock", "TryToInstantDock", "SnapIntoInteraction"):
+            path = self.write("PexDoor.pex", with_strings(door, {"MoveTo": name}))
+            out = run(pc.main, "summary", path, "--calls", "refs")[1]
+            self.assertIn(f".{name}(akSender", out)
+
     def test_calls_with_no_match_and_with_no_name(self):
         code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "NoSuchFunction")
         self.assertEqual((code, out), (0, "2 scripts, 0 matching calls in 0 functions of 0 scripts\n"))

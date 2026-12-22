@@ -534,11 +534,12 @@ def compare(a_path, b_path, ignore_debug, as_json):
 # Functions of the game's own scripts that move, disable or delete references (`summary --calls refs`).
 REF_CALLS = (
     "Delete", "DeleteWhenAble", "Disable", "DisableAll", "DisableLinkChain", "DisableNoWait", "DisableWithGravJump",
-    "DisableWithGravJumpNoWait", "DisableWithTakeOffOrLanding", "DisableWithTakeOffOrLandingNoWait", "MoveAllTo",
-    "MoveAllToPackageLocation", "MoveNear", "MoveTo", "MoveToFurniture", "MoveToIfUnloaded", "MoveToMyEditorLocation",
-    "MoveToNearestNavmeshLocation", "MoveToNode", "MoveToPackageLocation", "MoveToWhenUnloaded", "SetAngle",
-    "SetPosition", "SplineTranslateTo", "SplineTranslateToRef", "SplineTranslateToRefNode", "TranslateTo",
-    "TranslateToRef", "TryToDelete", "TryToDisable", "TryToDisableNoWait", "TryToMoveNear", "TryToMoveTo",
+    "DisableWithGravJumpNoWait", "DisableWithTakeOffOrLanding", "DisableWithTakeOffOrLandingNoWait", "InstantDock",
+    "InstantUndock", "MoveAllTo", "MoveAllToPackageLocation", "MoveNear", "MoveTo", "MoveToFurniture",
+    "MoveToIfUnloaded", "MoveToMyEditorLocation", "MoveToNearestNavmeshLocation", "MoveToNode",
+    "MoveToPackageLocation", "MoveToWhenUnloaded", "SetAngle", "SetPosition", "SnapIntoInteraction",
+    "SplineTranslateTo", "SplineTranslateToRef", "SplineTranslateToRefNode", "TranslateTo", "TranslateToRef",
+    "TryToDelete", "TryToDisable", "TryToDisableNoWait", "TryToInstantDock", "TryToMoveNear", "TryToMoveTo",
 )
 OPERATORS = {"iadd": "+", "fadd": "+", "strcat": "+", "isub": "-", "fsub": "-", "imul": "*", "fmul": "*", "idiv": "/",
              "fdiv": "/", "imod": "%", "cmp_eq": "==", "cmp_lt": "<", "cmp_le": "<=", "cmp_gt": ">", "cmp_ge": ">="}
