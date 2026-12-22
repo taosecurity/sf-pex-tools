@@ -697,6 +697,19 @@ CHANGED: SfPexToolsTest/Lamp.pex
         self.assertEqual((doc["exit_code"], doc["only_in_original"]), (2, []))
         self.assertEqual([s["status"] for s in doc["scripts"]], ["new", "duplicate"])
 
+    def test_a_damaged_script_is_not_a_duplicate(self):
+        """The damaged file has only its path to go by, and that is the name inside another file."""
+        for side in ("new", "old"):
+            self.write(os.path.join(side, "SfPexToolsTest", "PexDoor.pex"), read(self.door(self.OLD))[:700])
+            self.write(os.path.join(side, "copy.pex"), read(self.door(self.OLD)))
+        new, old = os.path.join(self.tmp, "new"), os.path.join(self.tmp, "old")
+        for a, b, count in ((new, self.OLD, 1), (self.door(self.OLD), old, 1), (new, old, 2)):
+            with self.subTest(a=a, b=b):
+                code, out, _ = run(pc.main, "summary", a, "--against", b)
+                self.assertEqual(code, 2)
+                self.assertTrue(out.startswith(f"{count + 1} scripts: 1 the same, {count} unreadable"), out)
+                self.assertEqual(out.count("\nUNREADABLE: SfPexToolsTest/PexDoor.pex  ("), count, out)
+
     def test_a_folder_against_one_script_is_refused(self):
         code, out, err = run(pc.main, "summary", self.NEW, "--against", self.door(self.OLD))
         self.assertEqual((code, out), (2, ""))

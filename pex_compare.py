@@ -1163,12 +1163,14 @@ def _changed_functions(old, new):
 
 def _by_script_name(found):
     """The scripts of one place, keyed by the name each has inside, so any folder of them can be given. One that
-    couldn't be read keeps its path as the key."""
-    named = {}
+    couldn't be read keeps its path as the key, unless another file holds the script of that name."""
+    inside = {key: _key(s["objects"][0]["name"].replace(":", "/") + ".pex")
+              for key, s in found.items() if s["status"] == "read" and s["objects"]}
+    held, named = set(inside.values()), {}
     for key, s in found.items():
-        if s["status"] == "read" and s["objects"]:
-            key = _key(s["objects"][0]["name"].replace(":", "/") + ".pex")
-        named.setdefault(key, []).append(s)
+        if s["status"] == "unreadable" and key in held:
+            key = id(s)  # matches nothing else
+        named.setdefault(inside.get(key, key), []).append(s)
     return {key: same[0] if len(same) == 1 else
             {"script": same[0]["script"], "status": "duplicate",
              "error": "more than one file holds this script: " + ", ".join(s["script"] for s in same)}
