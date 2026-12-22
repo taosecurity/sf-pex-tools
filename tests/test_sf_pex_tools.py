@@ -1435,6 +1435,28 @@ class ModelReader(Temp):
         parts = self.read([nw.node([1]), nw.geometry()], {"GEOMETRIES/MADE/UP.MESH": nw.mesh(scale=3.0)})
         self.assertPoints(parts[0].vertices, [(0, 0, 0), (3, 0, 0), (0, 3, 0)])
 
+    def test_a_mesh_inside_the_nif(self):
+        parts = self.read([nw.node([1], at=(10, 0, 0)), nw.geometry(inside=nw.mesh(scale=2.0), shader=2, skin=0),
+                           nw.shader(0)], {}, strings=["mats\\made.mat"])        # no .mesh file anywhere
+        self.assertPoints(parts[0].vertices, [(10, 0, 0), (12, 0, 0), (10, 2, 0)])
+        self.assertEqual(parts[0][1:], ([(0, 1, 2)], "mats\\made.mat", True))
+
+    def test_one_mesh_inside_the_nif_and_one_outside(self):
+        for order in ((nw.geometry(inside=nw.mesh(scale=2.0)), nw.geometry()),
+                      (nw.geometry(), nw.geometry(inside=nw.mesh(scale=2.0)))):
+            parts = self.read([nw.node([1, 2]), *order])
+            self.assertEqual({p.vertices[1][0] for p in parts}, {1.0, 2.0})
+
+    def test_a_damaged_mesh_inside_the_nif(self):
+        whole = nw.mesh()
+        after = nw.geometry(inside=nw.mesh([(1, 1, 1)] * 500))      # bytes that a read past the block would take
+        for bad in (whole[:20], whole[:40],                         # cut off in the indices and in the positions
+                    struct.pack("<II", 2, 300_000) + whole[8:],     # more indices than the block holds
+                    struct.pack("<II3HfII", 2, 3, 0, 1, 2, 1.0, 0, 60_000) + whole[26:],
+                    struct.pack("<II3HfII", 2, 3, 0, 1, 2, 1.0, 0, 70_000) + whole[26:]):
+            self.refused("made.nif: damaged (", [nw.node([1, 2]), nw.geometry(inside=bad), after])
+        self.refused("made.nif: .mesh version 3", [nw.node([1]), nw.geometry(inside=nw.mesh(version=3))])
+
     def test_deep_tree(self):
         blocks = [nw.node([i + 1]) for i in range(3000)] + [nw.geometry()]
         self.assertEqual(len(self.read(blocks)), 1)
@@ -1447,7 +1469,6 @@ class ModelReader(Temp):
         one = [nw.node([1]), nw.geometry()]
         self.refused("not a Starfield model", one, bs=130)
         self.refused("not a Starfield model", one, version=0x14000005)
-        self.refused("stored inside the NIF", [nw.node([1]), nw.geometry(flags=512)])
         self.refused("no visible geometry", [nw.node([1]), nw.geometry(flags=1)])
         self.refused("references to other models", [nw.node([1]), nw.node(kind="BSWeakReferenceNode")])
         self.refused("geometries/made/up.mesh was not found", one, {})
@@ -1458,14 +1479,12 @@ class ModelReader(Temp):
 
     def test_limits(self):
         one = [nw.node([1]), nw.geometry()]
+        inside = nw.geometry(inside=nw.mesh())
         for name, value, text in (("MAX_TRIANGLES", 1, "too many"), ("MAX_VERTICES", 5, "too many"),
                                   ("MAX_FILE", 100, "too large")):
-            old = getattr(mr, name)
-            setattr(mr, name, value)
-            try:
-                self.refused(text, [nw.node([1, 2]), nw.geometry(), nw.geometry()])
-            finally:
-                setattr(mr, name, old)
+            for two in ((nw.geometry(), nw.geometry()), (inside, inside), (inside, nw.geometry())):
+                with self.subTest(limit=name), mock.patch.object(mr, name, value):
+                    self.refused(text, [nw.node([1, 2]), *two])
         self.assertEqual(len(self.read(one)), 1)
 
     def test_damaged_files(self):
@@ -1486,10 +1505,11 @@ class ModelReader(Temp):
             self.assertIn("damaged", str(caught.exception))
 
     def test_every_cut_of_a_model_is_refused_cleanly(self):
-        whole = nw.nif([nw.node([1]), nw.geometry(shader=2), nw.shader(0)], ["m"])
-        for n in range(len(whole)):
-            with self.assertRaises(mr.ModelError):
-                mr.read_model(whole[:n], "made.nif", None)
+        for part in (nw.geometry(shader=2), nw.geometry(shader=2, inside=nw.mesh())):
+            whole = nw.nif([nw.node([1]), part, nw.shader(0)], ["m"])
+            for n in range(len(whole)):
+                with self.assertRaises(mr.ModelError):
+                    mr.read_model(whole[:n], "made.nif", None)
 
     def test_glass_is_told_by_the_file_name(self):
         for name in ("Glass\\Clear01", "glass\\PlasticCheapTransparent01", "hourglass\\HourGlass_Glass",
@@ -1601,6 +1621,13 @@ class ModelPictures(Temp):
         self.assertEqual(picture.getpixel((15, 15)), (16, 32, 48))
         self.assertIn("1 part(s), 1 triangles, size 1.00 x 0.00 x 1.00 m", out)
         self.assertIn("view front", out)
+
+    def test_a_mesh_inside_the_nif_makes_the_same_picture(self):
+        outside, _ = self.draw(self.model(), "--size", "100", name="outside.png")
+        nif = self.write("alone/thing.nif", nw.nif([nw.node([1]), nw.geometry(inside=nw.mesh(self.UPRIGHT))]))
+        inside, out = self.draw(nif, "--size", "100", name="inside.png", data=os.path.dirname(nif))
+        self.assertIn("1 part(s), 1 triangles, size 1.00 x 0.00 x 1.00 m", out)
+        self.assertEqual(inside.tobytes(), outside.tobytes())
 
     def test_size_ignores_a_vertex_no_triangle_uses(self):
         stray = nw.mesh([(0, -32767, 0)] + self.UPRIGHT, (1, 2, 3))

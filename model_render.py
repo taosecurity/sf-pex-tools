@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
-"""Draw a picture of a Starfield model (a .nif and the .mesh files it names) as a shaded PNG.
+"""Draw a picture of a Starfield model (a .nif, and the .mesh files it names) as a shaded PNG.
 
   python -I model_render.py <model> <picture.png> [--view <view>] [--data <folder or .ba2>]...
 
@@ -24,7 +24,7 @@ transparent in a glass folder, and no opaque in the path. Names that only happen
 fiberglass, hourglass, ScienceGlass (lab glassware), magnifying glass, eyeglass, sunglass, spyglass.
 Skipped: hidden objects, editor markers (anything with EditorMarker
 in its name), and every child of a switch node but the active one. Skinned parts are drawn as stored (no
-skeleton). Starfield models only, with their geometry in .mesh files.
+skeleton). Starfield models only. Their geometry can be in .mesh files or inside the .nif.
 
 Drawing needs two packages:  python -m pip install numpy==2.4.6 pillow==13.0.0
 Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that can't be read. It writes only the
@@ -251,26 +251,25 @@ def read_model(data, label, find_mesh):
     parts, meshes = [], {}
     triangles = vertices = 0
     for r, m, t, s, flags in _walk(nif):
-        if flags & 512:
-            raise ModelError(f"{label}: its geometry is stored inside the NIF, which is not supported")
         r.raw(16 + 24)                              # bounding sphere and box
         skin, shader, _alpha = r.unpack("3i")
-        path = None
         for _slot in range(4):                      # the first level of detail that has a mesh
             if r.one("B") == 1:
                 r.unpack("III")
-                path = r.text()
                 break
-        if path is None:
+        else:
             continue
-        key = _mesh_key(path)
-        if key not in meshes:
-            found = find_mesh(key)
-            if found is None:
-                raise ModelError(f"{label}: its mesh file {key.lower()} was not found. "
-                                 f"Name the folder or .ba2 archive that holds it with --data.")
-            meshes[key] = parse_mesh(*found)
-        verts, tris = meshes[key]
+        if flags & 512:                             # the mesh itself is here, not the path of its file
+            verts, tris = parse_mesh(r.raw(r.end - r.pos), label)
+        else:
+            key = _mesh_key(r.text())
+            if key not in meshes:
+                found = find_mesh(key)
+                if found is None:
+                    raise ModelError(f"{label}: its mesh file {key.lower()} was not found. "
+                                     f"Name the folder or .ba2 archive that holds it with --data.")
+                meshes[key] = parse_mesh(*found)
+            verts, tris = meshes[key]
         triangles += len(tris)
         vertices += len(verts)
         if triangles > MAX_TRIANGLES or vertices > MAX_VERTICES:

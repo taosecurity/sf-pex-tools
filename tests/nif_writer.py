@@ -27,11 +27,14 @@ def switch(children, active):
     return kind, body + struct.pack("<HI", 0, active)
 
 
-def geometry(path="made\\up", shader=-1, skin=-1, **where):
-    body = _object(**where) + struct.pack("<10f3i", *([0] * 10), skin, shader, -1)
-    p = path.encode("utf-8")
-    body += struct.pack("<BIIII", 1, 3, 3, 0, len(p)) + p + b"\0\0\0"
-    return "BSGeometry", body
+def geometry(path="made\\up", shader=-1, skin=-1, inside=None, flags=0, **where):
+    """inside: the bytes of a mesh to keep in the block itself (flag 512), in place of the path of a .mesh file."""
+    body = _object(flags=flags | (512 if inside is not None else 0), **where)
+    body += struct.pack("<10f3i", *([0] * 10), skin, shader, -1)
+    if inside is None:
+        p = path.encode("utf-8")
+        inside = struct.pack("<I", len(p)) + p
+    return "BSGeometry", body + struct.pack("<BIII", 1, 3, 3, 0) + inside + b"\0\0\0"
 
 
 def shader(string_index):
