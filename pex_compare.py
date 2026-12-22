@@ -16,8 +16,8 @@ order, and writes a plain listing. Two scripts are equivalent when their listing
 <A> and <B> are two .pex files, or two collections of scripts in any mix: a folder (searched below it) or a
 .ba2 archive (read in memory, nothing is extracted). Scripts are matched by their path under "Scripts/".
 
-`summary` lists each script's parent, properties with their defaults or read-only values, variables, events and functions, and the
-functions each one calls with a count, after a total for all the scripts. --calls <names> shows only the calls to
+`summary` lists each script's parent, properties with their defaults or read-only values, variables,
+events and functions, and the functions each one calls with a count, after a total for all the scripts. --calls <names> shows only the calls to
 those functions instead, each with what it is called on and its arguments (as code rebuilt from the compiled
 script, so it can differ from the source); --calls refs stands for the game functions that move, disable or
 delete references. A call is named after the type of what it is made on, unless one of the scripts read shows which
@@ -73,6 +73,7 @@ def _load_ba2():
 
 ba2_extract = _load_ba2()
 say = ba2_extract.say
+write_out = ba2_extract.write_out
 log = ba2_extract.log  # one log for both tools, so archive details reach it too
 
 VERSION = "0.4.0"
@@ -517,9 +518,9 @@ def compare(a_path, b_path, ignore_debug, as_json):
         counts = {}
         for r in results:
             counts[r["status"]] = counts.get(r["status"], 0) + 1
-        print(json.dumps(_json_text({"tool": "sf-pex-tools pex_compare", "version": VERSION, "first": a_path,
-                                     "second": b_path, "ignore_debug": ignore_debug, "exit_code": status,
-                                     "counts": counts, "scripts": results}), indent=2))
+        write_out(json.dumps(_json_text({"tool": "sf-pex-tools pex_compare", "version": VERSION, "first": a_path,
+                                         "second": b_path, "ignore_debug": ignore_debug, "exit_code": status,
+                                         "counts": counts, "scripts": results}), indent=2), sys.stdout)
     else:
         labels = {"same": "same", "different": "DIFFERENT", "only-in-first": "ONLY IN first",
                   "only-in-second": "ONLY IN second", "unreadable": "UNREADABLE", "duplicate": "DUPLICATE"}
@@ -827,7 +828,7 @@ def summary(path, calls_wanted, as_json):
         result["calls"] = outside
         result["scripts"] = [{"script": s["script"], "objects": [_json_object(o) for o in s["objects"]]}
                              for s in found if s["status"] == "read"]
-        print(json.dumps(_json_text(result), indent=2))
+        write_out(json.dumps(_json_text(result), indent=2), sys.stdout)
         return status
     kinds = collections.Counter(fn["kind"] for o in objects for fn in o["functions"])
     say(f"{first}, {_n(kinds['event'], 'event')}, {_n(kinds['function'], 'function')}, "
@@ -929,7 +930,7 @@ def _show_matches(found, wanted, result, first, as_json):
                               "calls": [{k: c[k] for k in ("script", "function", "own", "text")} for c in hits]}
                              for script, fn, hits in matches]
         result["other_types"] = [{"script": s, "function": f, "count": n} for (s, f), n in sorted(others.items())]
-        print(json.dumps(_json_text(result), indent=2))
+        write_out(json.dumps(_json_text(result), indent=2), sys.stdout)
         return result["exit_code"]
     say(f"{first}, {_n(sum(len(hits) for _, _, hits in matches), 'matching call')} in "
         f"{_n(len(matches), 'function')} of {_n(len({script for script, _, _ in matches}), 'script')}")
@@ -1264,9 +1265,9 @@ def summary_against(path, original, as_json):
                        "calls": [{"change": "added" if sign == "+" else "removed", "script": c["script"],
                                   "function": c["function"], "text": c["text"], "count": n}
                                  for sign, c, n in f["calls"]]} for f in r["functions"]]
-        print(json.dumps(_json_text({"tool": "sf-pex-tools pex_compare", "version": VERSION, "path": path,
-                                     "against": original, "exit_code": status, "counts": dict(counts),
-                                     "only_in_original": only_old, "scripts": results}), indent=2))
+        write_out(json.dumps(_json_text({"tool": "sf-pex-tools pex_compare", "version": VERSION, "path": path,
+                                         "against": original, "exit_code": status, "counts": dict(counts),
+                                         "only_in_original": only_old, "scripts": results}), indent=2), sys.stdout)
         return status
     words = {"changed": "changed", "new": "new", "only-traces": "changed only in Debug.Trace calls", "same": "the same",
              "unreadable": "unreadable", "duplicate": "duplicate"}
@@ -1364,4 +1365,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(ba2_extract.run(main))

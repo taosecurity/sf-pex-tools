@@ -24,6 +24,7 @@ Exit codes: 0 OK (diff: identical), 1 diff found differences, 2 bad arguments or
 It only reads archives. It writes only into the output folder you give `extract`.
 """
 import argparse
+import errno
 import os
 import re
 import struct
@@ -44,16 +45,49 @@ def clean(text):
     return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in str(text))
 
 
+class ReaderGone(Exception):
+    """What reads this tool's output closed it early, as `| head -5` does."""
+
+
+def write_out(text, out, end="\n", flush=False):
+    """print(), or ReaderGone. Windows reports a closed pipe as an invalid argument."""
+    try:
+        print(text, file=out, end=end, flush=flush)
+    except OSError as e:
+        if out is sys.stdout and (e.errno == errno.EPIPE or os.name == "nt" and e.errno == errno.EINVAL):
+            log("stopped: what reads the output closed it")
+            raise ReaderGone from None
+        raise
+
+
+def run(main):
+    """A tool's main() from the command line. When its reader has gone it ends without a message, with exit code 2,
+    because the result wasn't all shown."""
+    try:
+        try:
+            code = main()
+        except SystemExit as e:  # argparse, after --help
+            code = e.code
+        if sys.stdout:
+            write_out("", sys.stdout, end="", flush=True)
+        return code
+    except (ReaderGone, OSError) as e:
+        if isinstance(e, OSError):  # such as a full disk, when the last of the output is written to a file
+            say(f"error: {e}", file=sys.stderr)
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # for what Python still holds back
+        return 2
+
+
 def say(text, file=None):
     """Print cleaned text. Characters the console's encoding can't show (a redirected cp1252 stdout on
     Windows) come out as \\uNNNN instead of stopping the run."""
     out = file or sys.stdout
     text = clean(text)
     try:
-        print(text, file=out)
+        write_out(text, out)
     except UnicodeEncodeError:
         enc = getattr(out, "encoding", None) or "ascii"
-        print(text.encode(enc, "backslashreplace").decode(enc), file=out)
+        write_out(text.encode(enc, "backslashreplace").decode(enc), out)
 
 
 def log(msg):
@@ -657,7 +691,11 @@ def main(argv=None):
         if args.cmd == "list":
             return cmd_list(resolve_archive(args.archive, args.data), args.text.lower())
         if args.cmd == "extract":
-            return cmd_extract(resolve_archive(args.archive, args.data), args.out_dir, args.text.lower(), args.force)
+            try:
+                return cmd_extract(resolve_archive(args.archive, args.data), args.out_dir, args.text.lower(), args.force)
+            except ReaderGone:
+                raise BA2Error("what reads this tool's output closed it, so extracting stopped, and some files may be "
+                               "missing. Run it again without the pipe.") from None
         return cmd_diff(resolve_archive(args.a, args.data), resolve_archive(args.b, args.data), args.text.lower())
     except (BA2Error, OSError) as e:
         say(f"error: {e}", file=sys.stderr)
@@ -668,4 +706,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

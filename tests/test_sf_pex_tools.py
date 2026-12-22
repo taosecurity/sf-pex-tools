@@ -1779,6 +1779,55 @@ class CommandLine(unittest.TestCase):
                            capture_output=True, text=True, cwd=tempfile.gettempdir())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def closed_early(self, tool, *args):
+        """(exit code, stderr) of a tool whose output nobody reads any more, as after `| head -5`."""
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, tool), *args], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE)
+        p.stdout.close()
+        err = p.stderr.read().decode()
+        p.stderr.close()
+        return p.wait(), err
+
+    def test_a_pipe_that_closes_early_ends_quietly(self):
+        with tempfile.TemporaryDirectory(prefix="sfpextest-") as tmp:
+            for i in range(40):  # more output than is kept back until the end
+                shutil.copytree(os.path.join(PEX, "summary"), os.path.join(tmp, str(i)))
+            big = os.path.join(tmp, "big.ba2")
+            with open(big, "wb") as f:
+                f.write(writer.gnrl([(f"made/{'x' * 90}{i}.txt", b"x") for i in range(300)]))
+            for args in (["pex_compare.py", "summary", tmp], ["pex_compare.py", "summary", tmp, "--json"],
+                         ["pex_compare.py", "summary", tmp, "--calls", "refs", "--json"],
+                         ["pex_compare.py", "compare", tmp, PEX], ["pex_compare.py", "compare", tmp, PEX, "--json"],
+                         ["pex_compare.py", "summary", tmp, "--against", os.path.join(PEX, "a1"), "--json"],
+                         ["pex_compare.py", "dump", fixture_pex("a1", "Alpha")], ["pex_compare.py", "--help"],
+                         ["ba2_extract.py", "list", big], ["ba2_extract.py", "list", os.path.join(FIX, "a1.ba2")],
+                         ["model_render.py", "--help"]):
+                self.assertEqual(self.closed_early(*args), (2, ""), args)
+
+    def test_output_that_cant_be_written_at_the_end_is_an_error(self):
+        class FullDisk(io.StringIO):
+            def flush(self):
+                raise OSError(28, "No space left on device")
+
+            def fileno(self):
+                return spare.fileno()
+
+        err = io.StringIO()
+        with tempfile.TemporaryFile() as spare, mock.patch.object(sys, "stdout", FullDisk()), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(bx.run(lambda: 0), 2)
+        self.assertEqual(err.getvalue(), "error: [Errno 28] No space left on device\n")
+
+    def test_extract_says_so_when_a_closed_pipe_stops_it(self):
+        with tempfile.TemporaryDirectory(prefix="sfpextest-") as tmp:
+            big = os.path.join(tmp, "big.ba2")
+            with open(big, "wb") as f:
+                f.write(writer.gnrl([(f"made/{'x' * 90}{i}.txt", b"x") for i in range(300)]))
+            code, err = self.closed_early("ba2_extract.py", "extract", big, os.path.join(tmp, "out"))
+            self.assertEqual(code, 2)
+            self.assertIn("some files may be missing", err)
+            self.assertLess(len(os.listdir(os.path.join(tmp, "out", "made"))), 300)
+
 
 if __name__ == "__main__":
     unittest.main()
