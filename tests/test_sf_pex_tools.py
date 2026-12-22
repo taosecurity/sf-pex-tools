@@ -684,6 +684,19 @@ CHANGED: SfPexToolsTest/Lamp.pex
         doc = json.loads(run(pc.main, "summary", self.NEW, "--against", old, "--json")[1])
         self.assertEqual((doc["exit_code"], doc["only_in_original"]), (2, []))
 
+    def test_an_original_held_twice_that_matches_no_script_is_named(self):
+        """Neither file is read, because both match one name, so the script inside them looks new."""
+        for name in ("door1.pex", "Scripts/door1.pex"):
+            self.write(os.path.join("old", name), read(self.door(self.OLD)))
+        new, old = self.door(self.NEW), os.path.join(self.tmp, "old")
+        code, out, _ = run(pc.main, "summary", new, "--against", old)
+        self.assertEqual(code, 2)
+        self.assertTrue(out.startswith("2 scripts: 1 new, 1 duplicate\n"), out)
+        self.assertIn("\nDUPLICATE: door1.pex  (more than one file matches this name: ", out)
+        doc = json.loads(run(pc.main, "summary", new, "--against", old, "--json")[1])
+        self.assertEqual((doc["exit_code"], doc["only_in_original"]), (2, []))
+        self.assertEqual([s["status"] for s in doc["scripts"]], ["new", "duplicate"])
+
     def test_a_folder_against_one_script_is_refused(self):
         code, out, err = run(pc.main, "summary", self.NEW, "--against", self.door(self.OLD))
         self.assertEqual((code, out), (2, ""))

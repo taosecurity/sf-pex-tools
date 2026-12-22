@@ -47,7 +47,7 @@ reported as DUPLICATE and not compared; the other scripts still are. So are two 
 in summary --against.
 Exit codes: 0 all equivalent (dump, summary: everything was read; summary --against: nothing changed, or only
 Debug.Trace calls), 1 differences found (summary --against: a changed or new script), 2 a file could not be read,
-a DUPLICATE name, or bad arguments.
+a DUPLICATE name (summary --against: also one that is only in the original), or bad arguments.
 It only reads files; it never writes them.
 """
 import argparse
@@ -1208,9 +1208,9 @@ def summary_against(path, original, as_json):
             r["status"] = "changed" if r["parts"] or r["functions"] else "only-traces" if r["only_traces"] else "same"
         log(f"compared {s['script']}: {r['status']}")
     only_old = [old[k] for k in old if k not in new]
-    # One that can't be read may be the original of a script that looks new, so it is named too.
-    results += [s for s in only_old if s["status"] == "unreadable"]
-    only_old = [s["script"] for s in only_old if s["status"] != "unreadable"]
+    # One that wasn't read, or a duplicate, may be the original of a script that looks new, so it is named too.
+    results += [s for s in only_old if s["status"] != "read"]
+    only_old = [s["script"] for s in only_old if s["status"] == "read"]
     counts = collections.Counter(r["status"] for r in results)
     status = 2 if counts["unreadable"] + counts["duplicate"] else 1 if counts["changed"] + counts["new"] else 0
     if as_json:
