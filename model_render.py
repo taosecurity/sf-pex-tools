@@ -303,7 +303,8 @@ class GameFiles:
     def __init__(self, places):
         for place in places:
             if not os.path.isdir(place) and not (os.path.isfile(place) and place.lower().endswith(".ba2")):
-                raise ModelError(f"{place}: not a folder or a .ba2 archive (--data takes one of the two)")
+                raise ModelError(f"{place}: not a folder or a .ba2 archive (--data takes one of the two, by its "
+                                 f"path; a bare archive name isn't looked up)")
         self.places = places
         self.archives = []
         self._loose = None
@@ -485,6 +486,8 @@ def _render(args):
         raise ModelError(f"{args.picture}: the picture is a PNG, so its name must end in .png")
     if os.path.isdir(out) or (os.path.lexists(out) and not args.force):
         raise ModelError(f"{args.picture}: already there. Use --force to replace it, or give another name.")
+    if not os.path.isdir(os.path.dirname(out)):
+        raise ModelError(f"{args.picture}: its folder isn't there. Make the folder first, or give another name.")
     if not MIN_SIZE <= args.size <= MAX_SIZE:
         raise ModelError(f"--size {args.size}: it must be {MIN_SIZE} to {MAX_SIZE} pixels")
     try:

@@ -406,8 +406,8 @@ python model_render.py meshes\mymod\table.nif table.png --data "MyMod - Main.ba2
 
 ## Where your files are
 
-You can give an archive as a full path, or as a bare file name, which is looked up in the game's `Data` folder.
-`where` shows the Data folders it found:
+`ba2_extract.py` takes an archive as a full path, or as a bare file name, which is looked up in the game's `Data`
+folder. `where` shows the Data folders it found:
 
 ```
 > python ba2_extract.py where

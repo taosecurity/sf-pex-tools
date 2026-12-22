@@ -191,8 +191,9 @@ on Windows, and the picture tests skip without numpy and Pillow.
 ## 6. Inputs, outputs, exit codes, log
 
 - **Input:** `.pex` files, `.nif` and `.mesh` files, folders (searched below them) and `.ba2` archives (read in
-  memory). An archive can be
-  given by bare name, which is looked up in `--data` or in the Steam and Game Pass Data folders.
+  memory).
+  `ba2_extract.py` also takes an archive's bare name, which is looked up in `--data` or in the Steam and Game Pass
+  Data folders. `pex_compare.py` and `model_render.py` need the archive's path.
 - **Output:** stdout. `compare` prints one line per script (`same`, `DIFFERENT` with a diff, `ONLY IN first`,
   `ONLY IN second`, `UNREADABLE`, `DUPLICATE` when two files on one side match one name, or
   for `summary --against` hold the same script), or JSON with

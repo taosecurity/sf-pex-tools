@@ -1486,6 +1486,8 @@ class ModelPictures(Temp):
         self.refused("64 to 4096", *ask, "--size", "4097")
         self.refused("not a color", *ask, "--background", "nothing")
         self.refused("not a folder or a .ba2", nif, out_png, "--data", nif)
+        self.refused("by its path", nif, out_png, "--data", "Some Game - Meshes.ba2")
+        self.refused("Make the folder first", nif, os.path.join(self.tmp, "none", "p.png"), "--data", self.tmp)
         self.refused("not a BA2", "gone.nif", out_png, "--data", self.write("broken/bad.ba2", b"x" * 40))
         self.refused("meshes/no/such.nif", "no/such.nif", out_png, "--data", self.tmp)
         self.refused("--log", *ask, "--log", nif)
