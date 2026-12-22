@@ -1,18 +1,33 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
-"""Read a Starfield model (a .nif and the .mesh files it names) and report its parts.
+"""Draw a picture of a Starfield model (a .nif and the .mesh files it names) as a shaded PNG.
 
-  python -I model_render.py <model.nif> [--data <folder>]
+  python -I model_render.py <model> <picture.png> [--view <view>] [--data <folder or .ba2>]...
 
---data is the folder that holds the `geometries` folder. Without it, it is the folder above the `meshes`
-folder the model is in. Loose files only.
+<model> is a .nif file, or a stored name such as meshes\\folder\\thing.nif, looked up in the places below.
 
-Skipped: hidden objects, editor markers (anything with EditorMarker in its name), and every child of a
-switch node but the active one. Skinned parts are read as
-stored (no skeleton). Starfield models only, with their geometry in .mesh files.
-Exit codes: 0 OK, 2 bad arguments or a model that can't be read. It only reads files.
+Where files are looked for: the folder above the `meshes` folder the model is in, then each --data, in the
+order given. A --data is a folder (its loose files and its .ba2 archives) or one .ba2 archive. Without
+--data, the game's Data folder is searched in its place (the first one `ba2_extract.py where` shows). A loose
+file beats an archive, as in the game. Among archives, the earlier place wins, and inside one folder the
+archive whose name sorts last.
+
+Options: --view three-quarter (default), front, side, top, or all (the four in one sheet); --size <pixels>
+(the picture is square; default 1024, 64 to 4096); --background <color name or #rrggbb>; --force (replace an
+existing picture); --verbose (log to stderr); --log <file> (log to a file).
+"front" is the side that faces +Y, the way actors face.
+
+It is a shape picture, not a game screenshot: one grey, no textures. Parts whose material path contains
+decal or glass are left out and counted. Skipped: hidden objects, editor markers (anything with EditorMarker
+in its name), and every child of a switch node but the active one. Skinned parts are drawn as stored (no
+skeleton). Starfield models only, with their geometry in .mesh files.
+
+Drawing needs two packages:  python -m pip install numpy==2.4.6 pillow==13.0.0
+Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that can't be read. It writes only the
+picture (and the --log file).
 """
 import importlib.util
+import io
 import math
 import os
 import struct
@@ -32,6 +47,7 @@ def _load_ba2():
 ba2_extract = _load_ba2()
 name_key = ba2_extract.name_key
 say = ba2_extract.say
+log = ba2_extract.log
 
 VERSION = "0.3.0"
 
@@ -39,6 +55,11 @@ MAX_FILE = 64 * 1024 * 1024       # one .nif or .mesh
 MAX_TRIANGLES = 2_000_000         # one model
 MAX_VERTICES = 6_000_000          # one model
 MAX_MESH_VERTICES = 65536         # triangle corners are 16-bit, so no triangle can use more
+MIN_SIZE, MAX_SIZE = 64, 4096     # picture side in pixels
+
+# name -> (yaw, pitch) in degrees. Yaw 180 looks along -Y, at the side that faces +Y.
+VIEWS = {"three-quarter": (210, 20), "front": (180, 0), "side": (90, 0), "top": (180, 90)}
+INSTALL = "drawing needs numpy and Pillow. Install them with:  python -m pip install numpy==2.4.6 pillow==13.0.0"
 
 # vertices: world (x, y, z) in metres; triangles: (a, b, c) indexes into vertices
 Part = namedtuple("Part", "vertices triangles material skinned")
@@ -238,7 +259,7 @@ def read_model(data, label, find_mesh):
             found = find_mesh(key)
             if found is None:
                 raise ModelError(f"{label}: its mesh file {key.lower()} was not found. "
-                                 f"Name the folder that holds it with --data <folder>.")
+                                 f"Name the folder or .ba2 archive that holds it with --data.")
             meshes[key] = parse_mesh(*found)
         verts, tris = meshes[key]
         triangles += len(tris)
@@ -263,19 +284,6 @@ def _read_file(path):
         return f.read(MAX_FILE + 1)   # one byte over is enough for the size refusal
 
 
-def loose_meshes(folder):
-    """A find_mesh for the loose files in folder's `geometries` folder, matched without case."""
-    files = {}
-    for entry in os.listdir(folder):
-        if name_key(entry) != "GEOMETRIES":
-            continue
-        for here, _dirs, names in os.walk(os.path.join(folder, entry)):
-            for n in names:
-                full = os.path.join(here, n)
-                files[name_key(os.path.relpath(full, folder))] = full
-    return lambda key: (_read_file(files[key]), files[key]) if key in files else None
-
-
 def data_folder_of(model):
     """The folder above the last `meshes` folder on the model's path, or None."""
     here = os.path.dirname(os.path.abspath(model))
@@ -286,32 +294,263 @@ def data_folder_of(model):
     return None
 
 
+class GameFiles:
+    """The model and mesh files in some folders and .ba2 archives, found by name key without regard to case.
+    Loose files beat archives, and an earlier place beats a later one. Archives are only opened when a name
+    isn't among the loose files."""
+
+    def __init__(self, places):
+        for place in places:
+            if not os.path.isdir(place) and not (os.path.isfile(place) and place.lower().endswith(".ba2")):
+                raise ModelError(f"{place}: not a folder or a .ba2 archive (--data takes one of the two)")
+        self.places = places
+        self.archives = []
+        self._loose = None
+        self._packed = {}                   # name key -> (archive, entry), from the archives opened so far
+        self._waiting = self._archive_paths()
+
+    def close(self):
+        for a in self.archives:
+            a.close()
+        self.archives = []
+
+    def _index_loose(self):
+        files = {}
+        for folder in filter(os.path.isdir, self.places):
+            for entry in sorted(os.listdir(folder)):
+                if name_key(entry) not in ("GEOMETRIES", "MESHES"):
+                    continue
+                for here, _dirs, names in os.walk(os.path.join(folder, entry)):
+                    for n in names:
+                        full = os.path.join(here, n)
+                        files.setdefault(name_key(os.path.relpath(full, folder)), full)
+        log(f"{len(files)} loose model and mesh file(s)")
+        return files
+
+    def _archive_paths(self):
+        for place in self.places:
+            if not os.path.isdir(place):
+                yield place
+                continue
+            for n in sorted(os.listdir(place), key=name_key, reverse=True):
+                if n.lower().endswith(".ba2"):
+                    yield os.path.join(place, n)
+
+    def _open_next(self):
+        """Index the next archive in order of precedence. False when there are none left."""
+        path = next(self._waiting, None)
+        if path is None:
+            return False
+        with open(path, "rb") as f:
+            if f.read(12)[8:] == b"DX10":
+                return True                             # textures only
+        archive = ba2_extract.Archive(path)
+        kept = 0
+        for e in archive.entries:
+            if e["key"].startswith(("MESHES/", "GEOMETRIES/")) and e["key"] not in self._packed:
+                self._packed[e["key"]] = (archive, e)   # the first archive to hold a name keeps it
+                kept += 1
+        if kept:
+            self.archives.append(archive)
+        else:
+            archive.close()
+        return True
+
+    def find(self, key):
+        """(bytes, where they came from) for a name key, or None."""
+        if self._loose is None:
+            self._loose = self._index_loose()
+        if key in self._loose:
+            path = self._loose[key]
+            log(f"{key.lower()}: {path}")
+            return _read_file(path), path
+        while key not in self._packed:
+            if not self._open_next():
+                return None
+        archive, e = self._packed[key]
+        label = f"{archive.path}: {e['name']}"
+        if e["size"] > MAX_FILE:
+            raise ModelError(f"{label}: over {MAX_FILE // 1048576} MB, too large for a model file")
+        log(f"{key.lower()}: {archive.path}")
+        return archive.read(e), label
+
+
+def load_model(model, data):
+    """(parts, label) of a model given as a file path or a stored name. data: the --data list, or None."""
+    on_disk = os.path.isfile(model)
+    own = data_folder_of(model) if on_disk else None
+    places = ([own] if own else []) + (data if data else ba2_extract.find_data_folders()[:1])
+    files = GameFiles(places)
+    try:
+        if on_disk:
+            return read_model(_read_file(model), model, files.find), model
+        key = name_key(model)
+        if not key.startswith("MESHES/"):
+            key = "MESHES/" + key
+        found = files.find(key)
+        if found is None:
+            where = ", ".join(places) if places else "no Starfield Data folder was found"
+            raise ModelError(f"{model}: no such file here, and no stored file {key.lower()} in: {where}. "
+                             f"Name the folder or .ba2 archive that holds it with --data.")
+        return read_model(found[0], found[1], files.find), found[1]
+    finally:
+        files.close()
+
+
+def _imaging():
+    """(numpy, PIL.Image, PIL.ImageColor, PIL.ImageDraw, PIL.ImageFont), or ModelError saying what to install."""
+    try:
+        import numpy
+        from PIL import Image, ImageColor, ImageDraw, ImageFont
+    except ImportError:
+        raise ModelError(INSTALL)
+    return numpy, Image, ImageColor, ImageDraw, ImageFont
+
+
+def _rasterize(np, triangles, yaw, pitch, side, background):
+    """A side x side RGB array of world-space triangles (N, 3, 3) seen from yaw and pitch, framed to fit."""
+    cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+    turn = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]])
+    tilt = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]])
+    view = triangles @ (tilt @ turn).T             # screen right = x, up = z, away from the camera = y
+    right, depth, up = view[:, :, 0], view[:, :, 1], view[:, :, 2]
+    wide, high = right.max() - right.min(), up.max() - up.min()
+    k = 0.86 * side / (max(wide, high) or 1.0)
+    px = side / 2 + (right - (right.max() + right.min()) / 2) * k
+    py = side / 2 - (up - (up.max() + up.min()) / 2) * k
+
+    normal = np.cross(view[:, 1] - view[:, 0], view[:, 2] - view[:, 0])
+    length = np.linalg.norm(normal, axis=1)
+    light = np.array([-0.45, -0.75, 0.55])          # fixed to the camera: upper left, in front
+    light /= np.linalg.norm(light)
+    lit = np.abs(normal @ light) / np.where(length > 0, length, 1.0)
+    grey = (55 + 160 * lit).astype(np.uint8)
+
+    # The pixels whose centres each triangle's box covers. Most triangles of a detailed model cover none.
+    x0 = np.clip(np.ceil(px.min(1) - 0.5), 0, side).astype(np.int64)
+    x1 = np.clip(np.floor(px.max(1) - 0.5), -1, side - 1).astype(np.int64)
+    y0 = np.clip(np.ceil(py.min(1) - 0.5), 0, side).astype(np.int64)
+    y1 = np.clip(np.floor(py.max(1) - 0.5), -1, side - 1).astype(np.int64)
+    area = (py[:, 1] - py[:, 2]) * (px[:, 0] - px[:, 2]) + (px[:, 2] - px[:, 1]) * (py[:, 0] - py[:, 2])
+
+    image = np.empty((side, side, 3), np.uint8)
+    image[:] = background
+    nearest = np.full((side, side), np.inf)
+    for i in np.flatnonzero((x1 >= x0) & (y1 >= y0) & (np.abs(area) > 1e-9)):
+        x, y, z = px[i], py[i], depth[i]
+        gx = np.arange(x0[i], x1[i] + 1) + 0.5 - x[2]
+        gy = (np.arange(y0[i], y1[i] + 1) + 0.5 - y[2])[:, None]
+        a = ((y[1] - y[2]) * gx + (x[2] - x[1]) * gy) / area[i]
+        b = ((y[2] - y[0]) * gx + (x[0] - x[2]) * gy) / area[i]
+        c = 1 - a - b
+        zz = a * z[0] + b * z[1] + c * z[2]
+        rows, cols = slice(y0[i], y1[i] + 1), slice(x0[i], x1[i] + 1)
+        behind = nearest[rows, cols]
+        win = (a >= -1e-6) & (b >= -1e-6) & (c >= -1e-6) & (zz < behind)
+        behind[win] = zz[win]
+        image[rows, cols][win] = grey[i]
+    return image
+
+
+def draw(parts, view, size, background):
+    """A Pillow picture of the parts, size x size. view: a VIEWS name, or "all" for the four in one sheet."""
+    np, Image, _color, ImageDraw, ImageFont = _imaging()
+    triangles = np.concatenate([np.array(p.vertices, float)[np.array(p.triangles, np.int64)]
+                                for p in parts if p.triangles])
+    names = list(VIEWS) if view == "all" else [view]
+    side = size // 2 if view == "all" else size
+    finer = 2 if side <= 2048 else 1                # drawn twice as large, then shrunk, to smooth the edges
+    pictures = []
+    for name in names:
+        pixels = _rasterize(np, triangles, *VIEWS[name], side * finer, background)
+        pictures.append(Image.fromarray(pixels).resize((side, side), Image.BOX))
+    if view != "all":
+        return pictures[0]
+    sheet = Image.new("RGB", (side * 2, side * 2), background)
+    ink = (0, 0, 0) if sum(background) > 382 else (255, 255, 255)
+    font = ImageFont.load_default(size=max(10, side // 24))
+    for n, (name, picture) in enumerate(zip(names, pictures)):
+        corner = (n % 2 * side, n // 2 * side)
+        sheet.paste(picture, corner)
+        ImageDraw.Draw(sheet).text((corner[0] + side // 50, corner[1] + side // 50), name, fill=ink, font=font)
+    return sheet
+
+
+def _render(args):
+    _np, _image, ImageColor, _draw, _font = _imaging()      # before any reading, so the message comes at once
+    out = os.path.abspath(args.picture)
+    if not out.lower().endswith(".png"):
+        raise ModelError(f"{args.picture}: the picture is a PNG, so its name must end in .png")
+    if os.path.isdir(out) or (os.path.lexists(out) and not args.force):
+        raise ModelError(f"{args.picture}: already there. Use --force to replace it, or give another name.")
+    if not MIN_SIZE <= args.size <= MAX_SIZE:
+        raise ModelError(f"--size {args.size}: it must be {MIN_SIZE} to {MAX_SIZE} pixels")
+    try:
+        background = ImageColor.getrgb(args.background)[:3]
+    except ValueError:
+        raise ModelError(f"--background {args.background}: not a color. Give a name such as white, or #rrggbb.")
+
+    parts, label = load_model(args.model, args.data)
+    for part in parts:
+        log(f"{len(part.triangles)} triangles, material {part.material or '(none)'}"
+            + (", skinned" if part.skinned else ""))
+    solid = [p for p in parts if "decal" not in p.material.lower() and "glass" not in p.material.lower()]
+    drawn = [p for p in solid if p.triangles]
+    if not drawn:
+        raise ModelError(f"{label}: all its parts are decals or glass, which are not drawn")
+    picture = draw(drawn, args.view, args.size, background)
+    data = io.BytesIO()
+    picture.save(data, "PNG")
+    if args.force:
+        ba2_extract._replace_with(out, data.getvalue(), ba2_extract._umask() if os.name == "posix" else 0)
+    else:
+        ba2_extract._write_exclusive(out, data.getvalue())
+
+    points = [v for part in drawn for v in part.vertices]
+    size = [max(axis) - min(axis) for axis in zip(*points)]
+    if len(solid) < len(parts):
+        say(f"note: {len(parts) - len(solid)} decal or glass part(s) left out")
+    if any(part.skinned for part in drawn):
+        say("note: skinned parts are drawn as stored, without a skeleton")
+    say(f"wrote {args.picture} ({picture.width} x {picture.height}, view {args.view}): {len(drawn)} part(s), "
+        f"{sum(len(part.triangles) for part in drawn)} triangles, "
+        f"size {size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} m")
+
+
 def main(argv=None):
-    p = ba2_extract._Parser(prog="model_render.py", description="Read a Starfield model and report its parts.",
-                            epilog="Exit codes: 0 OK, 2 bad arguments or a model that can't be read.")
+    p = ba2_extract._Parser(prog="model_render.py", description="Draw a picture of a Starfield model.",
+                            epilog="Exit codes: 0 OK, 2 bad arguments, a missing package, or a model that "
+                                   "can't be read.")
     p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
-    p.add_argument("model", help="a .nif file")
-    p.add_argument("--data", metavar="FOLDER",
-                   help="the folder that holds `geometries` (default: the one above the model's `meshes` folder)")
+    p.add_argument("model", help="a .nif file, or a stored name such as meshes\\folder\\thing.nif")
+    p.add_argument("picture", help="the .png file to write")
+    p.add_argument("--view", choices=[*VIEWS, "all"], default="three-quarter",
+                   help="default: three-quarter; all draws the four in one sheet")
+    p.add_argument("--size", type=int, default=1024, metavar="PIXELS",
+                   help=f"side of the square picture, {MIN_SIZE} to {MAX_SIZE} (default 1024)")
+    p.add_argument("--background", default="#e8e8e8", metavar="COLOR",
+                   help="a color name or #rrggbb (default #e8e8e8)")
+    p.add_argument("--data", action="append", metavar="PLACE",
+                   help="a folder or .ba2 archive to search; repeat it, the first given wins (default: the game's "
+                        "Data folder)")
+    p.add_argument("--force", action="store_true", help="replace the picture if it is already there")
+    p.add_argument("--verbose", action="store_true", help="log what was read and decided to stderr")
+    p.add_argument("--log", metavar="FILE", help="append the same log to FILE")
     args = p.parse_args(argv)
     try:
-        data = args.data or data_folder_of(args.model)
-        if data is None:
-            raise ModelError(f"{args.model}: it isn't under a `meshes` folder, so name the folder that holds "
-                             f"`geometries` with --data <folder>")
-        parts = read_model(_read_file(args.model), args.model, loose_meshes(data))
-    except (ModelError, OSError) as e:
+        if args.log and args.log.lower().endswith((".nif", ".mesh", ".ba2", ".png")):
+            raise ModelError(f"--log {args.log}: that is a model, archive or picture name, and the log is added "
+                             f"to the end of its file, so give another name")
+        ba2_extract.open_log(args)
+        log(f"model_render {VERSION}: {args.model}")
+        _render(args)
+    except (ModelError, ba2_extract.BA2Error, OSError) as e:
         say(f"error: {e}", file=sys.stderr)
+        log(f"failed: {e!r}")
         return 2
-    points = [v for part in parts for v in part.vertices]
-    size = [max(axis) - min(axis) for axis in zip(*points)]
-    for part in parts:
-        say(f"{len(part.triangles):>9} triangles  {part.material or '(no material)'}"
-            + ("  (skinned)" if part.skinned else ""))
-    if any(part.skinned for part in parts):
-        say("note: skinned parts are read as stored, without a skeleton")
-    say(f"{len(parts)} part(s), {sum(len(part.triangles) for part in parts)} triangles, "
-        f"size {size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} m")
+    finally:
+        ba2_extract.close_log()
     return 0
 
 

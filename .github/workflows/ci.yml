@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
 #
-# Runs the tests on Windows and Linux, with and without the optional lz4 package. On a version tag (v0.3.0),
+# Runs the tests on Windows and Linux, with and without the optional packages (lz4; numpy and Pillow). On a version tag (v0.3.0),
 # builds the release zip with its SHA-256 checksum and publishes a GitHub release with both files.
 name: tests
 
@@ -45,6 +45,25 @@ jobs:
           name: sha256-${{ matrix.os }}
           path: dist/*.sha256
 
+  drawing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install numpy and Pillow
+        run: python -m pip install numpy==2.4.6 pillow==13.0.0
+      - name: The packages load
+        run: python -I -c "import numpy, PIL"
+      - name: Unit tests
+        run: python -I tests/test_sf_pex_tools.py -v
+
   same-zip:
     needs: test
     runs-on: ubuntu-latest
@@ -59,7 +78,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, same-zip]
+    needs: [test, drawing, same-zip]
     runs-on: ubuntu-latest
     permissions:
       contents: write

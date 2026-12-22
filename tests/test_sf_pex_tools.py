@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
-"""Tests for pex_compare.py, ba2_extract.py and model_render.py. Standard library only (LZ4 tests skip when lz4 isn't installed).
+"""Tests for pex_compare.py, ba2_extract.py and model_render.py. Standard library only (LZ4 and picture tests skip when those packages aren't installed).
 
   python -I tests/test_sf_pex_tools.py -v
 
@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
@@ -43,6 +44,13 @@ try:
     HAVE_LZ4 = True
 except ImportError:
     HAVE_LZ4 = False
+
+try:
+    import numpy  # noqa: F401
+    from PIL import Image
+    HAVE_DRAWING = True
+except ImportError:
+    HAVE_DRAWING = False
 
 
 def run(main, *args):
@@ -1332,29 +1340,164 @@ class ModelReader(Temp):
             with self.assertRaises(mr.ModelError):
                 mr.read_model(whole[:n], "made.nif", None)
 
-    def test_command_reads_loose_files_without_case(self):
-        nif = self.write("Meshes/made/thing.nif", nw.nif([nw.node([1]), nw.geometry(skin=0)]))
-        self.write("Geometries/Made/Up.mesh", nw.mesh())
-        code, out, err = run(mr.main, nif)
-        self.assertEqual(code, 0, err)
-        self.assertIn("1 part(s), 1 triangles, size 1.00 x 1.00 x 0.00 m", out)
-        self.assertIn("without a skeleton", out)
-        self.assertEqual(run(mr.main, nif, "--data", self.tmp)[0], 0)
-
-    def test_command_errors_are_one_line_and_exit_2(self):
-        damaged = self.write("meshes/bad.nif", nw.nif([nw.node([1]), nw.geometry()])[:-3])
-        elsewhere = self.write("other/thing.nif", nw.nif([nw.node()]))
-        for args, text in (([damaged], "damaged"), ([elsewhere], "--data"),
-                           ([os.path.join(self.tmp, "missing.nif"), "--data", self.tmp], "missing.nif")):
-            code, out, err = run(mr.main, *args)
-            self.assertEqual((code, out), (2, ""))
-            self.assertIn(text, err)
-            self.assertEqual(len(err.strip().splitlines()), 1, err)
+    def test_command_without_the_packages_says_what_to_install(self):
+        nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
+        out_png = os.path.join(self.tmp, "p.png")
+        with mock.patch.dict(sys.modules, {"numpy": None}):
+            code, out, err = run(mr.main, nif, out_png, "--data", self.tmp)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("python -m pip install numpy==2.4.6 pillow==13.0.0", err)
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertFalse(os.path.exists(out_png))
 
     def test_isolated_mode_finds_its_sibling(self):
         r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "model_render.py"), "--version"],
                            capture_output=True, text=True, cwd=tempfile.gettempdir())
         self.assertEqual(r.returncode, 0, r.stderr)
+
+
+@unittest.skipUnless(HAVE_DRAWING, "numpy and Pillow are not installed")
+class ModelPictures(Temp):
+    """model_render.py's pictures of made-up models. Every run names --data or a fake game folder."""
+
+    UPRIGHT = [(0, 0, 0), (32767, 0, 0), (0, 0, 32767)]      # in the XZ plane: right angle at the origin
+
+    def model(self, blocks=None, strings=(), meshes=(("made\\up", None),)):
+        for name, data in meshes:
+            self.write("geometries/" + name.replace("\\", "/") + ".mesh", data or nw.mesh(self.UPRIGHT))
+        return self.write("meshes/made/thing.nif", nw.nif(blocks or [nw.node([1]), nw.geometry()], strings))
+
+    def draw(self, model, *args, name="p.png", data=None):
+        out_png = os.path.join(self.tmp, name)
+        code, out, err = run(mr.main, model, out_png, "--data", data or self.tmp, *args)
+        self.assertEqual(code, 0, err)
+        with Image.open(out_png) as picture:
+            return picture.convert("RGB"), out
+
+    def refused(self, text, *args):
+        code, out, err = run(mr.main, *args)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn(text, err)
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+
+    def drawn(self, picture):
+        """The fraction of the picture that isn't the background, and the box around it."""
+        bg = picture.getpixel((0, 0))
+        hits = [(x, y) for y in range(picture.height) for x in range(picture.width)
+                if picture.getpixel((x, y)) != bg]
+        if not hits:
+            return 0, None
+        xs, ys = zip(*hits)
+        return len(hits) / (picture.width * picture.height), (min(xs), min(ys), max(xs), max(ys))
+
+    def test_front_view_shape_size_and_background(self):
+        picture, out = self.draw(self.model(), "--view", "front", "--size", "100", "--background", "#102030")
+        self.assertEqual(picture.size, (100, 100))
+        self.assertEqual(picture.getpixel((0, 0)), (16, 32, 48))
+        share, box = self.drawn(picture)
+        self.assertAlmostEqual(share, 0.37, delta=0.04)           # half of the 86% square
+        for got, want in zip(box, (7, 7, 92, 92)):
+            self.assertAlmostEqual(got, want, delta=2)
+        # Seen from the +Y side, the model's +X is on the left: the right angle is at the lower right.
+        self.assertNotEqual(picture.getpixel((85, 85)), (16, 32, 48))
+        self.assertEqual(picture.getpixel((15, 15)), (16, 32, 48))
+        self.assertIn("1 part(s), 1 triangles, size 1.00 x 0.00 x 1.00 m", out)
+        self.assertIn("view front", out)
+
+    def test_views(self):
+        nif = self.model()
+        for view in ("side", "top"):                              # an upright plane is edge-on from these
+            picture, _ = self.draw(nif, "--view", view, "--size", "64", name=view + ".png")
+            self.assertEqual(self.drawn(picture)[0], 0, view)
+        picture, _ = self.draw(nif, "--size", "64")
+        self.assertGreater(self.drawn(picture)[0], 0.2)
+        sheet, _ = self.draw(nif, "--view", "all", "--size", "256", name="all.png")
+        self.assertEqual(sheet.size, (256, 256))
+        self.assertNotEqual(sheet.getpixel((236, 110)), sheet.getpixel((0, 255)))   # the front view, top right
+
+    def test_the_nearer_part_hides_the_farther_one(self):
+        # From the front (+Y) a flat part at y = 1 is in front of a tilted one at y = -1.
+        tilted = [(0, 0, 0), (32767, 32767, 0), (0, 0, 32767)]
+        meshes = (("made\\up", None), ("made\\tilted", nw.mesh(tilted)))
+        near, far = nw.geometry(at=(0, 1, 0)), nw.geometry(path="made\\tilted", at=(0, -1, 0))
+        alone, _ = self.draw(self.model([nw.node([1]), near], meshes=meshes), "--view", "front", name="a.png")
+        for n, order in enumerate(((near, far), (far, near))):
+            both, _ = self.draw(self.model([nw.node([1, 2]), *order], meshes=meshes), "--view", "front",
+                                name=f"b{n}.png")
+            self.assertEqual(both.getpixel((700, 700)), alone.getpixel((700, 700)))
+
+    def test_decals_and_glass_are_left_out_and_counted(self):
+        blocks = [nw.node([1, 2, 3]), nw.geometry(), nw.geometry(shader=4), nw.geometry(shader=5),
+                  nw.shader(0), nw.shader(1)]
+        strings = ["mats\\a_Decal.mat", "mats\\Glass01.mat"]
+        _, out = self.draw(self.model(blocks, strings))
+        self.assertIn("note: 2 decal or glass part(s) left out", out)
+        self.assertIn("1 part(s), 1 triangles", out)
+        only = self.model([nw.node([1]), nw.geometry(shader=2), nw.shader(0)], strings)
+        self.refused("decals or glass", only, os.path.join(self.tmp, "n.png"), "--data", self.tmp)
+
+    def test_skinned_note(self):
+        _, out = self.draw(self.model([nw.node([1]), nw.geometry(skin=0)]))
+        self.assertIn("without a skeleton", out)
+
+    def test_archives_loose_files_and_the_order_of_places(self):
+        nif = nw.nif([nw.node([1]), nw.geometry()])
+        small, tall = nw.mesh(self.UPRIGHT), nw.mesh(self.UPRIGHT, scale=2.0)
+        first = self.write("one/a.ba2", writer.gnrl([("Meshes\\Made\\Thing.nif", nif),
+                                                     ("Geometries\\Made\\Up.mesh", small)]))
+        second = self.write("two/b.ba2", writer.gnrl([("geometries/made/up.mesh", tall)]))
+        one, two = os.path.dirname(first), os.path.dirname(second)
+        for name in ("meshes\\made\\thing.nif", "made/thing.nif"):   # with or without meshes
+            _, out = self.draw(name, "--force", data=one)
+            self.assertIn("size 1.00 x 0.00 x 1.00 m", out)
+        for a, b, want in ((first, second, "1.00"), (second, first, "2.00"), (one, two, "1.00")):
+            _, out = self.draw("made/thing.nif", "--force", "--data", b, data=a)
+            self.assertIn(f"size {want} x", out, (a, b))
+        self.write("two/Geometries/Made/Up.MESH", nw.mesh(self.UPRIGHT, scale=3.0))
+        _, out = self.draw("made/thing.nif", "--force", "--data", two, data=one)
+        self.assertIn("size 3.00 x", out)                           # loose beats an earlier archive
+        self.write("one/z.ba2", writer.gnrl([("meshes/made/thing.nif", b"not a model\n")]))
+        self.refused("z.ba2", "made/thing.nif", os.path.join(self.tmp, "z.png"), "--data", one)   # sorts last
+
+    def test_the_game_folder_is_searched_without_data(self):
+        nif = self.write("work/meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
+        self.write("game/geometries/made/up.mesh", nw.mesh())
+        game = os.path.join(self.tmp, "game")
+        with mock.patch.object(mr.ba2_extract, "find_data_folders", return_value=[game]):
+            code, _, err = run(mr.main, nif, os.path.join(self.tmp, "p.png"))
+        self.assertEqual(code, 0, err)
+
+    def test_the_picture_is_not_replaced_without_force(self):
+        nif = self.model()
+        out_png = self.write("p.png", b"mine")
+        self.refused("--force", nif, out_png, "--data", self.tmp)
+        self.assertEqual(read(out_png), b"mine")
+        self.draw(nif, "--force")
+        self.assertTrue(read(out_png).startswith(b"\x89PNG"))
+
+    def test_bad_requests(self):
+        nif = self.model()
+        out_png = os.path.join(self.tmp, "p.png")
+        ask = [nif, out_png, "--data", self.tmp]
+        before = read(nif)
+        self.refused(".png", nif, os.path.join(self.tmp, "p.jpg"), "--data", self.tmp)
+        self.refused(".png", nif, nif, "--data", self.tmp, "--force")
+        self.refused("64 to 4096", *ask, "--size", "63")
+        self.refused("64 to 4096", *ask, "--size", "4097")
+        self.refused("not a color", *ask, "--background", "nothing")
+        self.refused("not a folder or a .ba2", nif, out_png, "--data", nif)
+        self.refused("not a BA2", "gone.nif", out_png, "--data", self.write("broken/bad.ba2", b"x" * 40))
+        self.refused("meshes/no/such.nif", "no/such.nif", out_png, "--data", self.tmp)
+        self.refused("--log", *ask, "--log", nif)
+        self.assertEqual(read(nif), before)
+        self.assertFalse(os.path.exists(out_png))
+
+    def test_log(self):
+        log_file = os.path.join(self.tmp, "run.log")
+        self.draw(self.model(), "--log", log_file)
+        text = read(log_file).decode("utf-8")
+        self.assertIn("geometries/made/up.mesh: ", text)
+        self.assertIn("material (none)", text)
 
 
 class CommandLine(unittest.TestCase):

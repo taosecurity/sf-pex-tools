@@ -340,7 +340,10 @@ def disk_key(name):
     (each letter to its single upper-case letter, so "É" and "é" are one file). Only extract uses it. Full
     case folding (casefold) is not used: it would join names that are different files, such as "strasse"
     and "straße"."""
-    return "".join(_FOLD.setdefault(c, _fold_char(c)) for c in "/".join(name_parts(name)))
+    path = "/".join(name_parts(name))
+    if path.isascii():  # nearly every name; the same result, far faster on a large archive
+        return path.upper()
+    return "".join(_FOLD.setdefault(c, _fold_char(c)) for c in path)
 
 
 def _stored_twice(keys):
