@@ -53,6 +53,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import struct
 import sys
 
@@ -545,9 +546,16 @@ SETS_NOTHING = {"nop", "jmp", "jmpt", "jmpf", "return", "propset", "array_setele
 MAX_TEXT = 500  # longest piece of rebuilt code shown
 
 
+def _repeated(name):
+    """The source's name of a local variable that a function declares again in another block, or None. The compiler
+    calls the second `Int i` ::mangled_i_3, and counts these through the whole script."""
+    m = re.fullmatch(r"::mangled_(.+)_\d+", name)
+    return m and m[1]
+
+
 def _plain(name):
     """A variable's name as the source has it: an Auto property X is stored in the variable ::X_var."""
-    return name[2:-4] if name.startswith("::") and name.endswith("_var") else name
+    return _repeated(name) or (name[2:-4] if name.startswith("::") and name.endswith("_var") else name)
 
 
 def _number(v):
@@ -730,7 +738,8 @@ def _add_calls(objects, with_text, others=()):
                 scripts, outside = _lineage(call["script"], known)
                 has_it = [s["name"] for s in scripts if call["function"].lower() in functions[s["name"].lower()]]
                 call["own"] = bool(has_it)
-                call["script"] = has_it[0] if has_it else outside
+                # With every parent read and none having it (a script extender's function), the type it is called on.
+                call["script"] = has_it[0] if has_it else outside or call["script"]
                 for name in (call["script"], call["function"]):
                     spellings[name.lower()][name] += 1
     best = {k: max(c, key=lambda n: (n != n.lower(), c[n], n)) for k, c in spellings.items()}
@@ -1035,16 +1044,19 @@ def _joined(code, kept, place, targets, end):
 
 def _comparable(fn):
     """A function's instructions as text that is the same for the same code. Each value kept in a temporary variable
-    gets its own number, because the compiler reuses and renumbers those; every variable is shown with its type.
+    gets its own number, because the compiler reuses and renumbers those, and so does each repeated local variable
+    (_repeated); every variable is shown with its type.
     All in lower case: the compiler stores one spelling per script for names and text alike, so adding a function
     Knock turns the text "knock" into "Knock"."""
     types = {n.lower(): ty.lower() for n, ty in fn["params"] + fn["locals"]}
-    numbers, lines = {}, []
+    numbers, repeated, lines = {}, {}, []
 
     def text(typed):
         if typed[0] != "ident":
             return _listed(typed).lower()
         name = typed[1].lower()
+        if _repeated(name):
+            numbers[name] = repeated.setdefault(name, f"::r{len(repeated)}")
         return f"{numbers.get(name, name)}:{types.get(name, '')}"
 
     for op, args in fn["code"]:
@@ -1067,7 +1079,10 @@ def _parts(obj):
     rows += [("struct member", m["name"], m, m) for m in sorted(obj["members"], key=lambda m: m["name"].lower())]
     for (word, name, x, v), line in zip(rows, map(_field_line, rows)):
         same = (x["type"].lower(), _listed(v["value"]).lower() if v else None, v and v["const"])
-        parts[(word, name.lower())] = (same, line, x["flags"])
+        flags = x["flags"]
+        if word == "property" and v:  # Conditional is stored on an Auto property's variable
+            flags = (flags[0] | v["flags"], flags[1])
+        parts[(word, name.lower())] = (same, line, flags)
     for g in sorted(obj["guards"], key=str.lower):
         parts[("guard", g.lower())] = (None, f"guard {g}", None)
     for state in sorted(filter(None, obj["states"]), key=str.lower):  # the one without a name is always there

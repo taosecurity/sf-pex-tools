@@ -540,9 +540,9 @@ CHANGED: PexDoorBase.pex
             self.assertGreater(tried, 40)
 
     def test_small_changes_that_are_easy_to_miss(self):
-        """The original is compiled with the optimizer and the changed copy without it. Flash and Check are the
-        same in both: Flash passes whole numbers as Floats next to conditions (a && b), also in a loop, and Check has
-        a = a && b."""
+        """The original is compiled with the optimizer and the changed copy without it. Flash, Check and Count are the
+        same in both: Flash passes whole numbers as Floats next to conditions (a && b), also in a loop, Check has
+        a = a && b, and Count declares `Int i` twice, which the compiler numbers after Again's."""
         new, old = (os.path.join(PEX, name) for name in ("details-changed", "details"))
         code, out, err = run(pc.main, "summary", new, "--against", old)
         self.assertEqual((code, err), (1, ""))
@@ -550,7 +550,11 @@ CHANGED: PexDoorBase.pex
 1 script: 1 changed
 
 CHANGED: SfPexToolsTest/Lamp.pex
+  - property Bool bOpen  (flags (2, 7))
+  + property Bool bOpen  (flags (0, 7))
   - state Done
+  added function Again(Int aiCount)
+    + SetScale(I)  [ObjectReference.SetScale]  x2
   changed function Forget(ObjectReference akRef)
     - akRef.MoveTo(tempRef, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
     + akRef.MoveTo(tempLast, 0.0, 0.0, 0.0, True, False)  [ObjectReference.MoveTo]
@@ -570,6 +574,17 @@ CHANGED: SfPexToolsTest/Lamp.pex
         self.assertNotIn("assign ident:::tempRef_var, ident:akRef", new)
         self.assertIn("assign ident:::tempLast_var, ident:akRef", new)
         self.assertIn("callmethod ident:IsEnabled, ident:self, ident:::t", old)
+
+    def test_a_call_that_no_script_read_has_keeps_its_script(self):
+        """A function that a script extender adds: every parent was read, and none has it."""
+        objects = []
+        for name in ("PexDoor", "PexDoorBase"):
+            pc.read_pex_bytes(read(os.path.join(self.OLD, "SfPexToolsTest", f"{name}.pex")), name, objects)
+        objects[1]["extends"] = ""
+        pc._add_calls(objects, False)
+        calls = {(c["script"], c["function"], c["own"]) for fn in objects[0]["functions"] for c in fn["calls"]}
+        self.assertNotIn("", {script for script, _, _ in calls})
+        self.assertIn(("quest", "SetStage", False), calls)
 
     def test_a_damaged_original_is_named(self):
         cut = self.write("cut.pex", read(self.door(self.OLD))[:700])

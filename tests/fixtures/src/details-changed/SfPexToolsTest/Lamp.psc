@@ -1,10 +1,11 @@
 ; SPDX-License-Identifier: MIT
 ; Test script for sf-pex-tools. Written for the tests; it does nothing useful in a game.
-; src/details' Lamp with small changes: Flash and Blink stayed the same, and Announce changed only its trace text.
-ScriptName SfPexToolsTest:Lamp extends ObjectReference
+; src/details' Lamp with small changes: Flash, Blink and Count stayed the same, and Announce changed only its trace text.
+ScriptName SfPexToolsTest:Lamp extends ObjectReference Conditional
 
 ObjectReference Property tempRef Auto
 ObjectReference Property tempLast Auto
+Bool Property bOpen Auto
 Bool bLit
 
 Function Remember(ObjectReference akRef)
@@ -22,6 +23,26 @@ EndFunction
 
 Int Function Twice(Int aiCount) Global
     Return aiCount * 2
+EndFunction
+
+Function Again(Int aiCount)
+    If aiCount > 1
+        Int i = aiCount * 2
+        SetScale(i)
+    Else
+        Int i = aiCount * 3
+        SetScale(i)
+    EndIf
+EndFunction
+
+Function Count(Int aiCount)
+    If aiCount > 1
+        Int i = aiCount * 2
+        SetScale(i)
+    Else
+        Int i = aiCount * 3
+        SetScale(i)
+    EndIf
 EndFunction
 
 Function Announce()
