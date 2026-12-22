@@ -213,10 +213,10 @@ def _walk(nif):
         kind = nif.types[i]
         if kind != "BSGeometry" and "Node" not in kind:
             continue
-        r = nif.block(i)
-        if i in seen:
-            raise r.damaged("a block is in the tree twice")
+        if i in seen:                               # some mods' models list a child twice: draw it once
+            continue
         seen.add(i)
+        r = nif.block(i)
         name = nif.string(r.one("i"))
         r.numbers(r.one("I"), "i")                  # extra data
         r.one("i")                                  # controller

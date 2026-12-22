@@ -1292,6 +1292,10 @@ class ModelReader(Temp):
         blocks = [nw.node([i + 1]) for i in range(3000)] + [nw.geometry()]
         self.assertEqual(len(self.read(blocks)), 1)
 
+    def test_a_block_listed_twice_is_drawn_once(self):
+        self.assertEqual(len(self.read([nw.node([1, 2, 2]), nw.geometry(), nw.geometry()])), 2)
+        self.refused("no visible geometry", [nw.node([0])])   # a loop ends
+
     def test_refusals(self):
         one = [nw.node([1]), nw.geometry()]
         self.refused("not a Starfield model", one, bs=130)
@@ -1325,8 +1329,7 @@ class ModelReader(Temp):
         for bad in (nw.mesh()[:20], huge_count, no_vertices, nw.mesh(indices=(0, 1, 3)),
                     nw.mesh(indices=(0, 1)), nw.mesh(scale=float("nan"))):
             self.refused("damaged", one, {key: bad})
-        for blocks in ([nw.node([7]), nw.geometry()], [nw.node([0])], [nw.node([1, 1]), nw.geometry()],
-                       [nw.node([1]), nw.geometry(at=(float("inf"), 0, 0))],
+        for blocks in ([nw.node([7]), nw.geometry()], [nw.node([1]), nw.geometry(at=(float("inf"), 0, 0))],
                        [("NiNode", b"\0" * 10)]):
             self.refused("damaged", blocks)
         whole = nw.nif(one)
