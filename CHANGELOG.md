@@ -4,9 +4,7 @@
 
 ### What's new
 
-Three fixes: an archive newer than the tool is no longer only blamed on your files, a script that reads the
-`--against` JSON can tell when long calls were compared only in part, and a script in a namespace called `Scripts`
-is no longer mistaken for a second copy of another.
+Three fixes: an archive newer than the tool is no longer only blamed on your files, a script that reads the `--against` JSON can tell when long calls were compared only in part, and a script in a namespace called `Scripts` is no longer mistaken for a second copy of another.
 
 ### Example
 
@@ -17,13 +15,9 @@ A made-up archive that says it is BA2 version 9, named with `--data`:
 
 ### Fixed
 
-- `model_render.py`, for an archive whose BA2 version or type it doesn't read, now says to look for a newer version
-  of sf-pex-tools (0.4.0 and 0.5.0 didn't). For an archive found in a folder, the advice about damaged files
-  follows.
-- `summary --against --json` didn't say that calls were compared only in their first 497 characters (0.3.0 to
-  0.5.0). Each entry in `functions` now has `calls_cut`, true or false. No other key changed.
-- `summary --against` called `Foo` and `Scripts:Foo` a `DUPLICATE` (0.3.0 to 0.5.0). Their files must still differ
-  by path once a leading `Scripts/` or `Data/Scripts/` is left out.
+- `model_render.py`, for an archive whose BA2 version or type it doesn't read, now says to look for a newer version of sf-pex-tools (0.4.0 and 0.5.0 didn't). For an archive found in a folder, the advice about damaged files follows.
+- `summary --against --json` didn't say that calls were compared only in their first 497 characters (0.3.0 to 0.5.0). Each entry in `functions` now has `calls_cut`, true or false. No other key changed.
+- `summary --against` called `Foo` and `Scripts:Foo` a `DUPLICATE` (0.3.0 to 0.5.0). Their files must still differ by path once a leading `Scripts/` or `Data/Scripts/` is left out.
 
 ### Also
 
