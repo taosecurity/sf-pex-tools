@@ -1372,9 +1372,10 @@ class ModelReader(Temp):
 
     def test_the_install_line_says_when_user_packages_are_hidden(self):
         nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
+        flags = {name: getattr(sys.flags, name) for name in dir(sys.flags) if not name.startswith("_")}
         for hidden in (1, 0):                                   # python -I sets no_user_site
             with mock.patch.dict(sys.modules, {"numpy": None}), \
-                    mock.patch.object(sys, "flags", types.SimpleNamespace(no_user_site=hidden)):
+                    mock.patch.object(sys, "flags", types.SimpleNamespace(**{**flags, "no_user_site": hidden})):
                 code, _, err = run(mr.main, nif, os.path.join(self.tmp, "p.png"), "--data", self.tmp)
             self.assertEqual(code, 2, err)
             self.assertEqual("run without -I" in err, bool(hidden), err)
@@ -1419,6 +1420,26 @@ class ModelPictures(Temp):
             return 0, None
         xs, ys = zip(*hits)
         return len(hits) / (picture.width * picture.height), (min(xs), min(ys), max(xs), max(ys))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only: its DLL search includes the working folder")
+    def test_no_dll_is_loaded_from_the_working_folder(self):
+        import _ctypes
+        shutil.copy(_ctypes.__file__, os.path.join(self.tmp, "planted.dll"))    # any real DLL will do
+        code = """if True:
+            import ctypes, importlib.util, sys
+            spec = importlib.util.spec_from_file_location("model_render", sys.argv[1])
+            mr = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mr)
+            kernel32 = ctypes.WinDLL("kernel32")
+            kernel32.LoadLibraryW.restype = ctypes.c_void_p
+            kernel32.FreeLibrary.argtypes = [ctypes.c_void_p]
+            before = kernel32.LoadLibraryW("planted.dll")       # how Pillow asks for fribidi
+            kernel32.FreeLibrary(before)
+            mr._imaging()
+            print(bool(before), bool(kernel32.LoadLibraryW("planted.dll")))"""
+        r = subprocess.run([sys.executable, "-I", "-c", code, os.path.join(ROOT, "model_render.py")],
+                           capture_output=True, text=True, cwd=self.tmp)
+        self.assertEqual(r.stdout.strip(), "True False", r.stderr)
 
     def test_front_view_shape_size_and_background(self):
         picture, out = self.draw(self.model(), "--view", "front", "--size", "100", "--background", "#102030")

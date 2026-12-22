@@ -416,6 +416,11 @@ def load_model(model, data):
 
 def _imaging():
     """(numpy, PIL.Image, PIL.ImageColor, PIL.ImageDraw, PIL.ImageFont), or ModelError saying what to install."""
+    if os.name == "nt":
+        # Pillow's font module loads fribidi.dll by its bare name, which Windows also looks for in the working
+        # folder. That may be a mod's folder, so take it out of the DLL search.
+        import ctypes
+        ctypes.WinDLL("kernel32").SetDllDirectoryW("")
     try:
         import numpy
         from PIL import Image, ImageColor, ImageDraw, ImageFont
