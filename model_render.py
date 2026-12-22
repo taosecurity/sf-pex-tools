@@ -359,10 +359,17 @@ class GameFiles:
         try:
             archive = ba2_extract.Archive(path)
         except ba2_extract.BA2Error as e:
-            if path in self.places:                     # named with --data
+            newer = isinstance(e, ba2_extract.UnsupportedError)
+            named = path in self.places                 # with --data
+            if named and not newer:
                 raise
-            raise ModelError(f"{e}. If it belongs to the game or an official add-on, verify the game files in Steam or "
-                             "the Xbox app. If it is a mod's, move it out of the folder. Then run again.")
+            advice = ("Look for a newer version of sf-pex-tools at https://github.com/taosecurity/sf-pex-tools/releases."
+                      if newer else "")
+            if not named:
+                advice += ((" If there is none, the file may be damaged. " if newer else "")
+                           + "If it belongs to the game or an official add-on, verify the game files in Steam or the "
+                           "Xbox app. If it is a mod's, move it out of the folder. Then run again.")
+            raise ModelError(f"{e}. {advice}")
         kept = 0
         for e in archive.entries:
             if e["key"].startswith(("MESHES/", "GEOMETRIES/")) and e["key"] not in self._packed:

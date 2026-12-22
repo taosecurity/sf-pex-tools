@@ -1763,6 +1763,24 @@ class ModelPictures(Temp):
                          "files in Steam or the Xbox app. If it is a mod's, move it out of the folder. Then run again.",
                          nif, out_png, "--data", os.path.dirname(bad))
 
+    def test_an_archive_of_an_unknown_version_or_type_asks_for_a_newer_tool(self):
+        nif = self.write("meshes/thing.nif", nw.nif([nw.node([1]), nw.geometry()]))
+        out_png = os.path.join(self.tmp, "p.png")
+        newer = ("Look for a newer version of sf-pex-tools at https://github.com/taosecurity/sf-pex-tools/releases. "
+                 "If there is none, the file may be damaged.")
+        old = (" If it belongs to the game or an official add-on, verify the game files in Steam or the Xbox app. "
+               "If it is a mod's, move it out of the folder. Then run again.")
+        whole = writer.gnrl([("a.txt", b"a")])
+        for n, (data, what) in enumerate(((writer.gnrl([("a.txt", b"a")], version=9), "BA2 version 9 is not supported"),
+                                          (whole.replace(b"GNRL", b"ABCD"), "archive type 'ABCD' is not supported"))):
+            with self.subTest(what=what):
+                bad = os.path.normpath(self.write(f"data{n}/Starfield - Meshes01.ba2", data))
+                for given, end in ((os.path.dirname(bad), newer + old), (bad, newer[:newer.index(" If there")])):
+                    code, out, err = run(mr.main, nif, out_png, "--data", given)
+                    self.assertEqual((code, out), (2, ""), err)
+                    self.assertIn(f"{bad}: {what}", err)
+                    self.assertTrue(err.rstrip().endswith(end), err)
+
     def test_an_odd_size_sheet_is_the_size_asked(self):
         sheet, out = self.draw(self.model(), "--view", "all", "--size", "255")
         self.assertEqual(sheet.size, (255, 255))

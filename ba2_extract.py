@@ -104,6 +104,10 @@ class BA2Error(Exception):
     """The archive can't be used (stops the run), or a missing package such as lz4."""
 
 
+class UnsupportedError(BA2Error):
+    """A BA2 version or type this tool doesn't read: a newer version of the tool may."""
+
+
 class EntryError(BA2Error):
     """One stored file is damaged or too big; the rest of the archive is fine."""
 
@@ -214,7 +218,7 @@ class Archive:
         if magic != b"BTDX":
             raise BA2Error(f"{self.path}: not a BA2 archive (it starts with {magic!r}, not BTDX)")
         if version not in (1, 2, 3, 7, 8):
-            raise BA2Error(f"{self.path}: BA2 version {version} is not supported (1, 2, 3, 7 and 8 are)")
+            raise UnsupportedError(f"{self.path}: BA2 version {version} is not supported (1, 2, 3, 7 and 8 are)")
         self.method = 0
         if version in (2, 3):
             self._need(8, "header")
@@ -223,7 +227,7 @@ class Archive:
         self.kind = kind.decode("ascii", "replace")
         record = {b"GNRL": 36, b"DX10": 24}.get(kind)
         if record is None:
-            raise BA2Error(f"{self.path}: archive type {self.kind!r} is not supported (GNRL and DX10 are)")
+            raise UnsupportedError(f"{self.path}: archive type {self.kind!r} is not supported (GNRL and DX10 are)")
         if count * record > self.length or names_at > self.length:
             raise BA2Error(f"{self.path}: the header says {count} files, more than the file can hold (damaged)")
         log(f"{self.path}: version {version}, type {self.kind}, {count} files, "
