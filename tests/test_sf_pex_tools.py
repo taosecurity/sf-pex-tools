@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Richard Bejtlich
-"""Tests for pex_compare.py and ba2_extract.py. Standard library only (LZ4 tests skip when lz4 isn't installed).
+"""Tests for pex_compare.py, ba2_extract.py and model_render.py. Standard library only (LZ4 tests skip when lz4 isn't installed).
 
   python -I tests/test_sf_pex_tools.py -v
 
@@ -35,6 +35,8 @@ def load(name, path):
 pc = load("pex_compare", os.path.join(ROOT, "pex_compare.py"))
 bx = pc.ba2_extract
 writer = load("ba2_writer", os.path.join(TESTS, "ba2_writer.py"))
+mr = load("model_render", os.path.join(ROOT, "model_render.py"))
+nw = load("nif_writer", os.path.join(TESTS, "nif_writer.py"))
 
 try:
     import lz4.block  # noqa: F401
@@ -1214,6 +1216,145 @@ class Ba2Extract(Temp):
         self.assertEqual(run(bx.main)[0], 2)
         self.assertEqual(run(bx.main, "extract", "x.ba2")[0], 2)
         self.assertEqual(run(bx.main, "--version")[0], 0)
+
+
+class ModelReader(Temp):
+    """model_render.py on made-up models (tests/nif_writer.py)."""
+
+    def read(self, blocks, meshes=None, strings=(), **header):
+        meshes = {"GEOMETRIES/MADE/UP.MESH": nw.mesh()} if meshes is None else meshes
+        return mr.read_model(nw.nif(blocks, strings, **header), "made.nif",
+                             lambda key: (meshes[key], key) if key in meshes else None)
+
+    def refused(self, text, *args, **kw):
+        with self.assertRaises(mr.ModelError) as caught:
+            self.read(*args, **kw)
+        self.assertIn(text, str(caught.exception))
+        self.assertIn(".", str(caught.exception))   # names a file
+        self.assertNotIn("\n", str(caught.exception))
+
+    def assertPoints(self, got, want):
+        for a, b in zip(got, want):
+            for x, y in zip(a, b):
+                self.assertAlmostEqual(x, y, places=5)
+        self.assertEqual(len(got), len(want))
+
+    def test_transforms_stack_from_the_root(self):
+        quarter = (0, -1, 0, 1, 0, 0, 0, 0, 1)   # X goes to Y, Y goes to -X
+        parts = self.read([nw.node([1], at=(10, 0, 0), rot=quarter, scale=2.0),
+                           nw.geometry(at=(1, 0, 0), shader=2, skin=0), nw.shader(0)],
+                          strings=["mats\\made.mat"])
+        # child origin: (10,0,0) + 2 * quarter(1,0,0) = (10,2,0)
+        self.assertPoints(parts[0].vertices, [(10, 2, 0), (10, 4, 0), (8, 2, 0)])
+        self.assertEqual(parts[0].triangles, [(0, 1, 2)])
+        self.assertEqual(parts[0].material, "mats\\made.mat")
+        self.assertTrue(parts[0].skinned)
+
+    def test_rotations_multiply_parent_first(self):
+        quarter_z = (0, -1, 0, 1, 0, 0, 0, 0, 1)
+        quarter_x = (1, 0, 0, 0, 0, -1, 0, 1, 0)   # Y goes to Z
+        parts = self.read([nw.node([1], rot=quarter_z), nw.geometry(rot=quarter_x)])
+        # (0,1,0) -> quarter_x -> (0,0,1) -> quarter_z -> (0,0,1); (1,0,0) -> (1,0,0) -> (0,1,0)
+        self.assertPoints(parts[0].vertices, [(0, 0, 0), (0, 1, 0), (0, 0, 1)])
+
+    def test_hidden_objects_and_their_children_are_skipped(self):
+        parts = self.read([nw.node([1, 2, 4]), nw.geometry(), nw.node([3], flags=1),
+                           nw.geometry(), nw.geometry(flags=1)])
+        self.assertEqual(len(parts), 1)
+
+    def test_editor_markers_are_skipped(self):
+        parts = self.read([nw.node([1, 2, 3]), nw.geometry(), nw.geometry(name=0), nw.node([4], name=1),
+                           nw.geometry()], strings=["EditorMarker:9", "VisibilityEditorMarker"])
+        self.assertEqual(len(parts), 1)
+
+    def test_switch_node_draws_only_the_active_child(self):
+        parts = self.read([nw.switch([1, 2], 1), nw.geometry(at=(1, 0, 0)), nw.geometry(at=(5, 0, 0))])
+        self.assertEqual([p.vertices[0][0] for p in parts], [5.0])
+
+    def test_mesh_path_with_folder_and_extension_already(self):
+        parts = self.read([nw.node([1]), nw.geometry(path="Geometries\\Made\\Up.MESH")])
+        self.assertEqual(len(parts), 1)
+
+    def test_mesh_scale(self):
+        parts = self.read([nw.node([1]), nw.geometry()], {"GEOMETRIES/MADE/UP.MESH": nw.mesh(scale=3.0)})
+        self.assertPoints(parts[0].vertices, [(0, 0, 0), (3, 0, 0), (0, 3, 0)])
+
+    def test_deep_tree(self):
+        blocks = [nw.node([i + 1]) for i in range(3000)] + [nw.geometry()]
+        self.assertEqual(len(self.read(blocks)), 1)
+
+    def test_refusals(self):
+        one = [nw.node([1]), nw.geometry()]
+        self.refused("not a Starfield model", one, bs=130)
+        self.refused("not a Starfield model", one, version=0x14000005)
+        self.refused("stored inside the NIF", [nw.node([1]), nw.geometry(flags=512)])
+        self.refused("no visible geometry", [nw.node([1]), nw.geometry(flags=1)])
+        self.refused("references to other models", [nw.node([1]), nw.node(kind="BSWeakReferenceNode")])
+        self.refused("geometries/made/up.mesh was not found", one, {})
+        self.refused("version 3", one, {"GEOMETRIES/MADE/UP.MESH": nw.mesh(version=3)})
+        with self.assertRaises(mr.ModelError) as caught:
+            mr.read_model(b"not a model\n", "made.nif", None)
+        self.assertIn("not a NIF", str(caught.exception))
+
+    def test_limits(self):
+        one = [nw.node([1]), nw.geometry()]
+        for name, value, text in (("MAX_TRIANGLES", 1, "too many"), ("MAX_VERTICES", 5, "too many"),
+                                  ("MAX_FILE", 100, "too large")):
+            old = getattr(mr, name)
+            setattr(mr, name, value)
+            try:
+                self.refused(text, [nw.node([1, 2]), nw.geometry(), nw.geometry()])
+            finally:
+                setattr(mr, name, old)
+        self.assertEqual(len(self.read(one)), 1)
+
+    def test_damaged_files(self):
+        key = "GEOMETRIES/MADE/UP.MESH"
+        one = [nw.node([1]), nw.geometry()]
+        huge_count = struct.pack("<II", 2, 300_000)   # far more indices than the file holds
+        no_vertices = struct.pack("<IIfII", 2, 0, 1.0, 0, 0xFFFF)
+        for bad in (nw.mesh()[:20], huge_count, no_vertices, nw.mesh(indices=(0, 1, 3)),
+                    nw.mesh(indices=(0, 1)), nw.mesh(scale=float("nan"))):
+            self.refused("damaged", one, {key: bad})
+        for blocks in ([nw.node([7]), nw.geometry()], [nw.node([0])], [nw.node([1, 1]), nw.geometry()],
+                       [nw.node([1]), nw.geometry(at=(float("inf"), 0, 0))],
+                       [("NiNode", b"\0" * 10)]):
+            self.refused("damaged", blocks)
+        whole = nw.nif(one)
+        for bad in (whole[:-1], whole + b"\0", whole[:60], whole[:len(whole) // 2]):
+            with self.assertRaises(mr.ModelError) as caught:
+                mr.read_model(bad, "made.nif", None)
+            self.assertIn("damaged", str(caught.exception))
+
+    def test_every_cut_of_a_model_is_refused_cleanly(self):
+        whole = nw.nif([nw.node([1]), nw.geometry(shader=2), nw.shader(0)], ["m"])
+        for n in range(len(whole)):
+            with self.assertRaises(mr.ModelError):
+                mr.read_model(whole[:n], "made.nif", None)
+
+    def test_command_reads_loose_files_without_case(self):
+        nif = self.write("Meshes/made/thing.nif", nw.nif([nw.node([1]), nw.geometry(skin=0)]))
+        self.write("Geometries/Made/Up.mesh", nw.mesh())
+        code, out, err = run(mr.main, nif)
+        self.assertEqual(code, 0, err)
+        self.assertIn("1 part(s), 1 triangles, size 1.00 x 1.00 x 0.00 m", out)
+        self.assertIn("without a skeleton", out)
+        self.assertEqual(run(mr.main, nif, "--data", self.tmp)[0], 0)
+
+    def test_command_errors_are_one_line_and_exit_2(self):
+        damaged = self.write("meshes/bad.nif", nw.nif([nw.node([1]), nw.geometry()])[:-3])
+        elsewhere = self.write("other/thing.nif", nw.nif([nw.node()]))
+        for args, text in (([damaged], "damaged"), ([elsewhere], "--data"),
+                           ([os.path.join(self.tmp, "missing.nif"), "--data", self.tmp], "missing.nif")):
+            code, out, err = run(mr.main, *args)
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn(text, err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+
+    def test_isolated_mode_finds_its_sibling(self):
+        r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "model_render.py"), "--version"],
+                           capture_output=True, text=True, cwd=tempfile.gettempdir())
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 class CommandLine(unittest.TestCase):
