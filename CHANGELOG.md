@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.2 (not yet released)
+## 0.5.2 (2026-12-22)
 
 ### What's new
 

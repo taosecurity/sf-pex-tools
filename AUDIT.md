@@ -2,6 +2,13 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.5.2 (2026-12-22)
+
+- Two reviews of everything changed since the 0.5.1 tag, both on v0.5.1..77e28f3 and both clean in 1 round: `/code-review high`, set to show older problems and nits too, and `/security-review`. After them only documentation changed.
+- Before the reviews, a bug hunt ran every documented command, and compared this version with the 0.5.1 release in 572 runs on the bundled files, which gave the same output apart from the version number, then in 469 runs on 40 other scripts, folders and archives. Six of those differed, all on purpose: long calls are now shown whole. Of the 31,410 functions in 121 archives of the game's Data folder, none builds more than 50,000 characters of text, so the limit of 20 million stops only a hand-made script. The hunt found no defect.
+- Code review round 1 had 8 findings, none of them blocking. One is fixed: AGENTS.md didn't mention that limit. One didn't happen with the Creation Kit's compiler. We left the other six alone: two need a hand-made script (many functions that each stay just below the limit can still fill the memory, and one refused script ends the whole comparison), and four are about which unreadable archives and models get the advice to look for a newer version.
+- Security review round 1 found nothing. It checked that the longer text now shown still goes through the same escaping, that a script refused at the limit can't pass as "the same", that nothing read from a file is run or used as a path, and that the CI job's rights are the same. A run on made-up scripts with terminal control characters after a call's first 497 characters printed no raw control character, on the screen or in the JSON.
+
 ## Release review of 0.5.1 (2026-12-22)
 
 - Two reviews of everything changed since the 0.5.0 tag, both ending on v0.5.0..0c8043c: `/code-review high` in 3 rounds, set to show older problems and nits too, and `/security-review` in 1 round.

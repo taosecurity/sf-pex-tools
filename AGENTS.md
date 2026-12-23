@@ -155,7 +155,9 @@ on Windows, and the picture tests skip without numpy and Pillow.
   ones, not all. A script in which two properties, variables, struct members or functions have the same
   name is `unreadable` (the compiler makes none).
   A `.pex` edited by hand can hide a change from `--against`: for a script the
-  user doesn't trust, use `compare`. `--calls` and `--against` can't be used together.
+  user doesn't trust, use `compare`. A hand-made script whose code builds more than 20 million characters of text in
+  one function ends the whole run with exit code 2 and no results; the message names the script and the function.
+  `--calls` and `--against` can't be used together.
 
 - List an archive's files, optionally only paths that contain some text:
 
@@ -224,7 +226,9 @@ on Windows, and the picture tests skip without numpy and Pillow.
 - **Exit codes:** `pex_compare.py`: 0 all equivalent, 1 differences, 2 unreadable, a `DUPLICATE` name, or bad
   arguments. `summary`: 0 everything was read, 2 otherwise. `summary --against`: 0 nothing changed or only
   `Debug.Trace` calls, 1 a changed or new script, 2 unreadable or duplicate (scripts only in the original don't
-  change it, unless one can't be read or two files hold it: it is listed as `unreadable` or `duplicate`).
+  change it, unless one can't be read or two files hold it: it is listed as `unreadable` or `duplicate`). It also
+  ends with 2, with only an `error:` line on stderr and nothing on stdout (also with `--json`), when the code of one
+  function builds more than 20 million characters of text, which only a hand-made script does: use `compare` for it.
   `ba2_extract.py`: 0 OK (`diff`: identical), 1 `diff` found differences, 2 unreadable archive (`extract`:
   some entries were damaged, over `--max-size` or couldn't be written (`skipped (can't write it here ...)`)
   and were skipped, the rest were extracted; `diff`: also a
