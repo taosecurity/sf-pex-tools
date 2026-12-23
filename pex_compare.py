@@ -551,7 +551,8 @@ RESULT_AT = {"callmethod": 2, "callstatic": 2, "callparent": 1, "propget": 2, "a
              "array_rfindelement": 1, "array_findstruct": 1, "array_rfindstruct": 1, "array_getallmatchingstructs": 1}
 SETS_NOTHING = {"nop", "jmp", "jmpt", "jmpf", "return", "propset", "array_setelement", "struct_set", "array_add",
                 "array_insert", "array_removelast", "array_remove", "array_clear", "lock_guards", "unlock_guards"}
-MAX_TEXT = 500  # longest piece of rebuilt code shown
+MAX_TEXT = 500  # longest call that `summary --calls` shows
+MAX_BUILT = 20_000_000  # characters rebuilt for one function, so a hand-made file can't use up the memory
 
 
 def _repeated(name):
@@ -598,21 +599,33 @@ def _clip(text):
     return text if len(text) <= MAX_TEXT else text[:MAX_TEXT - 3] + "..."
 
 
-def _calls(obj, fn, with_text, inherited=()):
+def _calls(obj, fn, with_text, inherited=(), cut=False):
     """Every call in one function: {"script", "function"} and, if asked, {"text"}, the call rebuilt as code.
     "script" is the declared type of what the call is made on, or the parent script for a Parent. call, or "?" for a
-    parent script's property that isn't among the `inherited` variables."""
+    parent script's property that isn't among the `inherited` variables. With `cut`, a long text is cut to MAX_TEXT;
+    without it, a function whose texts pass MAX_BUILT is a ValueError."""
     types = {v["name"].lower(): v["type"] for v in [*inherited, *obj["variables"]]}
     types.update((n.lower(), ty) for n, ty in fn["params"] + fn["locals"])
     types["self"] = obj["name"]
     texts = {}  # temporary variable -> (code that set it, whether it needs brackets inside other code)
     waiting = {}  # (instruction number, temporary) -> (left side, "&&" or "||") of a condition that ends there
+    built = 0
+
+    def sized(text):
+        nonlocal built
+        if cut:
+            return _clip(text)
+        built += len(text)
+        if built > MAX_BUILT:
+            raise ValueError(f"{obj['name']}: the code of {fn['name']} builds texts too long to compare here; use compare, "
+                             "which compares every instruction")
+        return text
 
     def code(typed, inside=False):
-        if _temporary(typed):
-            text, compound = texts.get(typed[1], (f"<{types.get(typed[1].lower(), '?')}>", False))
-            return f"({text})" if inside and compound else text
-        return _literal(typed)
+        text, compound = texts.get(typed[1], (f"<{types.get(typed[1].lower(), '?')}>", False)) if _temporary(typed) \
+            else (_literal(typed), False)
+        text = sized(text)  # at each use, before it is joined to anything
+        return f"({text})" if inside and compound else text
 
     calls = []
     for i, (op, args) in enumerate(fn["code"]):
@@ -636,7 +649,7 @@ def _calls(obj, fn, with_text, inherited=()):
             text = f"{on}.{call['function']}(" + ", ".join(code(a) for a in given) + ")"
             if op == "callmethod" and on.lower() == "self":
                 text = text[len(on) + 1:]
-            text = call["text"] = _clip(text)
+            text = call["text"] = sized(text)
         elif op in OPERATORS:
             text, compound = f"{code(args[1], True)} {OPERATORS[op]} {code(args[2], True)}", True
         elif op in ("assign", "cast"):
@@ -668,7 +681,7 @@ def _calls(obj, fn, with_text, inherited=()):
         if (i + 1, name) in waiting:
             left, word = waiting[(i + 1, name)]
             text, compound = f"{left} {word} " + (f"({text})" if compound else text), True
-        texts[name] = (_clip(text), compound)
+        texts[name] = (text, compound)
     return calls
 
 
@@ -749,7 +762,7 @@ def _lineage(name, known):
     return scripts, name
 
 
-def _add_calls(objects, with_text, others=()):
+def _add_calls(objects, with_text, others=(), cut=False):
     """Gives every function its "calls". Papyrus ignores case and each script spells names its own way, so each name
     gets one spelling. A call to something its script inherits is listed under the script that has it, as far as the
     scripts read here show that; "own" means one of them has it. `others` are scripts to look things up in, for any
@@ -767,7 +780,7 @@ def _add_calls(objects, with_text, others=()):
         parents = _lineage(o["extends"], known)[0]
         inherited = [v for parent in reversed(parents) for v in parent["variables"]]
         for fn in o["functions"]:
-            fn["calls"] = _calls(o, fn, with_text, inherited)
+            fn["calls"] = _calls(o, fn, with_text, inherited, cut)
             for call in fn["calls"]:
                 scripts, outside = _lineage(call["script"], known)
                 has_it = [s["name"] for s in scripts if call["function"].lower() in functions[s["name"].lower()]]
@@ -804,7 +817,7 @@ def summary(path, calls_wanted, as_json):
     found = list(_read_scripts(path)[0].values())
     status = 0 if all(s["status"] == "read" for s in found) else 2
     objects = [o for s in found for o in s.get("objects", [])]
-    _add_calls(objects, wanted is not None)
+    _add_calls(objects, wanted is not None, cut=True)
     for o in objects:
         o["functions"].sort(key=lambda f: (f["kind"] != "event", f["state"].lower(), f["name"].lower(), f["kind"]))
     counts = collections.Counter(s["status"] for s in found)
@@ -1202,12 +1215,6 @@ def _changed_functions(old, new):
     return rows, only_traces
 
 
-def _calls_cut(f):
-    """Whether the text of a call in either version of a changed function was cut by _clip (a whole call ends with
-    ")"), so the calls were compared only in their first MAX_TEXT - 3 characters."""
-    return any(c["text"].endswith("...") for fn in (f["old"], f["new"]) if fn for c in fn["calls"])
-
-
 def _by_script_name(found):
     """The scripts of one place, keyed by the name each has inside, so any folder of them can be given. One that
     couldn't be read keeps its path as the key, unless another file holds the script of that name."""
@@ -1270,7 +1277,7 @@ def summary_against(path, original, as_json):
                     _json_function(f["new"] or f["old"])
                     | {"change": f["change"], "heading": _heading(f["new"] or f["old"]),
                        "old_heading": _heading(f["old"]) if f["old"] else None,
-                       "calls_cut": _calls_cut(f),
+                       "calls_cut": False,  # true in 0.5.1 when a call was compared only in part
                        "calls": [{"change": "added" if sign == "+" else "removed", "script": c["script"],
                                   "function": c["function"], "text": c["text"], "count": n}
                                  for sign, c, n in f["calls"]]} for f in r["functions"]]
@@ -1298,8 +1305,7 @@ def summary_against(path, original, as_json):
             for sign, c, n in f["calls"]:
                 say(f"    {sign} {c['text']}  [{c['script']}.{c['function']}]" + (f"  x{n}" if n > 1 else ""))
             if f["change"] == "changed" and not f["calls"] and _comparable(f["old"]) != _comparable(f["new"]):
-                say("    the same calls" + (f" in their first {MAX_TEXT - 3} characters" if _calls_cut(f) else "")
-                    + ": a value, a condition or the order changed")
+                say("    the same calls: a value, a condition or the order changed")
         if r.get("only_traces"):
             say(f"  {_n(r['only_traces'], 'function')} changed only in Debug.Trace calls")
     return status

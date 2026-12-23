@@ -448,6 +448,18 @@ SfPexToolsTest/PexDoor.pex
             out = run(pc.main, "summary", path, "--calls", "refs")[1]
             self.assertIn(f".{name}(akSender", out)
 
+    def test_calls_shows_the_start_of_a_long_call(self):
+        """`--calls` lists calls and compares nothing, so the first 497 characters are enough."""
+        door = read(os.path.join(self.DOORS, "SfPexToolsTest", "PexDoor.pex"))
+        for size, shown in ((492, 'Note("' + "x" * 492 + '")'), (493, 'Note("' + "x" * 491 + "..."),
+                            (9000, 'Note("' + "x" * 491 + "...")):
+            with self.subTest(size=size):
+                path = self.write("PexDoor.pex", with_strings(door, {"moved": "x" * size}))
+                out = run(pc.main, "summary", path, "--calls", "Note")[1]
+                self.assertIn(f"\n    {shown}  [", out)
+                doc = json.loads(run(pc.main, "summary", path, "--calls", "Note", "--json")[1])
+                self.assertIn(shown, [c["text"] for m in doc["matches"] for c in m["calls"]])
+
     def test_calls_with_no_match_and_with_no_name(self):
         code, out, _ = run(pc.main, "summary", self.DOORS, "--calls", "NoSuchFunction")
         self.assertEqual((code, out), (0, "2 scripts, 0 matching calls in 0 functions of 0 scripts\n"))
@@ -865,32 +877,88 @@ CHANGED: PexDoor.pex
     + DoorQuest.SetStage(101)  [quest.SetStage]
 """))
 
-    def test_a_change_after_the_part_of_a_call_that_is_shown(self):
-        old, new = (self.write(f"{end}.pex", with_strings(read(self.door(self.OLD)), {"moved": "x" * 491 + end}))
-                    for end in ("old", "new"))
-        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (1, """\
-1 script: 1 changed
+    def test_a_trace_text_changed_only_at_its_end(self):
+        """However long the text of a Debug.Trace call is, a change in it counts."""
+        base, text = os.path.join(self.NEW, "SfPexToolsTest", "PexDoorBase.pex"), "[SfPexToolsTest] note"
+        for size in (30, 600):
+            with self.subTest(size=size):
+                old, new = (self.write(f"{end}.pex", with_strings(read(base), {text: "x" * (size - 1) + end}))
+                            for end in "ab")
+                self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (0, """\
+1 script: 1 changed only in Debug.Trace calls
 
-CHANGED: new.pex
-  changed event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
-    the same calls in their first 497 characters: a value, a condition or the order changed
+ONLY TRACES: b.pex
+  1 function changed only in Debug.Trace calls
+"""))
+                doc = json.loads(run(pc.main, "summary", new, "--against", old, "--json")[1])
+                self.assertEqual((doc["exit_code"], doc["counts"], doc["scripts"][0]["only_traces"]),
+                                 (0, {"only-traces": 1}, 1))
+
+    def test_a_later_piece_of_a_long_trace_text_changed(self):
+        """The text is joined from pieces, and the one that changed comes after 600 other characters."""
+        long = {"[SfPexToolsTest] loading, delay ": "x" * 600}
+        old = self.write("old.pex", with_strings(read(self.door(self.NEW)), long))
+        new = self.write("new.pex", with_strings(read(self.door(self.NEW)), long | {", codes ": ", numbers "}))
+        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (0, """\
+1 script: 1 changed only in Debug.Trace calls
+
+ONLY TRACES: new.pex
+  1 function changed only in Debug.Trace calls
 """))
 
-    def test_json_says_when_a_call_was_cut(self):
+    def test_a_long_call_that_changed_is_shown_whole(self):
+        old, new = (self.write(f"{end}.pex", with_strings(read(self.door(self.OLD)), {"moved": "x" * 599 + end}))
+                    for end in "ab")
+        was, now = (f'Note("{"x" * 599}{end}")' for end in "ab")
+        self.assertEqual(run(pc.main, "summary", new, "--against", old)[:2], (1, f"""\
+1 script: 1 changed
+
+CHANGED: b.pex
+  changed event Actor.OnLocationChange(actor akSender, location akOldLoc, location akNewLoc)
+    - {was}  [SfPexToolsTest:PexDoorBase.Note]
+    + {now}  [SfPexToolsTest:PexDoorBase.Note]
+"""))
+        code, out, _ = run(pc.main, "summary", new, "--against", old, "--json")
+        self.assertEqual((code, [(c["change"], c["text"]) for c in json.loads(out)["scripts"][0]["functions"][0]["calls"]]),
+                         (1, [("removed", was), ("added", now)]))
+
+    def test_json_says_that_no_call_was_cut(self):
+        """`calls_cut` could be true in 0.5.1. A script that reads it still finds it, and it is always false."""
         short, long = self.door(self.OLD), self.write("long.pex",
                                                       with_strings(read(self.door(self.OLD)), {"moved": "x" * 600}))
-        for new, old in ((long, long), (short, long), (long, short)):
+        for new, old in ((short, long), (long, short), (self.NEW, self.OLD)):
             with self.subTest(new=new, old=old):
                 doc = json.loads(run(pc.main, "summary", new, "--against", old, "--json")[1])
-                cut = {f["name"]: f["calls_cut"] for f in doc["scripts"][0].get("functions", [])}
-                self.assertEqual(cut, {} if new == old else {"::remote_Actor_OnLocationChange": True})
-        later = self.write("later.pex", with_strings(read(long), {"x" * 600: "x" * 599 + "y"}))
-        doc = json.loads(run(pc.main, "summary", later, "--against", long, "--json")[1])
-        self.assertEqual([(f["name"], f["calls"], f["calls_cut"]) for f in doc["scripts"][0]["functions"]],
-                         [("::remote_Actor_OnLocationChange", [], True)])
-        doc = json.loads(run(pc.main, "summary", self.NEW, "--against", self.OLD, "--json")[1])
-        cut = [f["calls_cut"] for s in doc["scripts"] for f in s.get("functions", [])]
-        self.assertEqual(set(cut), {False})
+                self.assertEqual({f["calls_cut"] for s in doc["scripts"] for f in s.get("functions", [])}, {False})
+
+    def test_code_that_builds_endless_texts_is_refused(self):
+        """Hand-made: each instruction joins the last result to itself, or one call is given a long text many times."""
+        def temp(n):
+            return "ident", f"::temp{n}"
+
+        def refused(times, args):
+            code = [("strcat", [temp(0), ("str", "abcdefgh"), ("str", "ijklmnop")])]
+            code += [("strcat", [temp(n + 1), temp(n), temp(n)]) for n in range(times)]
+            code.append(("callstatic", [("ident", "debug"), ("ident", "Trace"), ("ident", "::NoneVar"), *[temp(times)] * args]))
+            fn = {"name": "Knock", "params": [], "locals": [], "code": code}
+            with self.assertRaises(ValueError) as caught:
+                pc._calls({"name": "SfPexToolsTest:Gate", "extends": "", "variables": []}, fn, True)
+            self.assertEqual(str(caught.exception), "SfPexToolsTest:Gate: the code of Knock builds texts too long to compare "
+                                                    "here; use compare, which compares every instruction")
+        refused(60, 1)
+        refused(18, 60_000)  # 4 million characters, 60,000 times
+
+    def test_a_refused_script_ends_the_comparison_and_nothing_else(self):
+        door = self.door(self.OLD)
+        listed = run(pc.main, "summary", door, "--calls", "Note")
+        self.assertEqual(listed[0], 0)
+        with mock.patch.object(pc, "MAX_BUILT", 20):
+            code, out, err = run(pc.main, "summary", door, "--against", door)
+            self.assertEqual((code, out), (2, ""))
+            self.assertRegex(err, r"\Aerror: SfPexToolsTest:PexDoor: the code of \S+ builds texts too long to compare here; "
+                                  r"use compare, which compares every instruction\n\Z")
+            self.assertEqual(run(pc.main, "summary", door, "--calls", "Note"), listed)
+            self.assertEqual(run(pc.main, "compare", door, door)[0], 0)
 
     def test_one_script_against_a_folder_is_found_by_its_own_name(self):
         path = self.write("copied.pex", read(self.door(self.NEW)))
