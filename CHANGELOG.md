@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.2 (not yet released)
+
+### What's new
+
+A fix release: `summary --against` now compares calls whole, however long they are. A `Debug.Trace` text that changed only after a call's first 497 characters showed as "the same".
+
+### Example
+
+Two made-up builds of one script, in which a `Debug.Trace` text of 600 characters differs only in its last one. 0.5.1 said `1 script: 1 the same`:
+
+    > python pex_compare.py summary new.pex --against old.pex
+    1 script: 1 changed only in Debug.Trace calls
+
+    ONLY TRACES: new.pex
+      1 function changed only in Debug.Trace calls
+
+### Fixed
+
+- `summary --against` compared only the first 497 characters of a longer call (0.3.0 to 0.5.1). A change after that in a `Debug.Trace` text showed as "the same"; it now shows as changed only in `Debug.Trace` calls, and the exit code is still 0. In any other call the script already showed as changed, but not what had changed; now the old and the new call are shown whole, on the screen and in the JSON. No "changed" result was wrong. If a trace text mattered to you, compare again.
+- In the `--against` JSON, `text` now holds the whole call, and `calls_cut` is always false. No key was renamed or removed. `summary --calls` still shows the first 497 characters of a call longer than 500, then `...`.
+- For a file of a format newer than the tool, the message now says to look for a newer version of sf-pex-tools: a BA2 version or type that `ba2_extract.py` or `pex_compare.py` doesn't read, or a `.pex` newer than 3.12 (0.1.0 to 0.5.1), and a `.mesh` or `.nif` version newer than `model_render.py` reads (0.4.0 to 0.5.1). A file of an older format doesn't get the sentence.
+
+### Also
+
+`summary --against` refuses a hand-made script whose code would build texts without end: exit code 2, with a message that names the script and the function and points to `compare`.
+
 ## 0.5.1 (2026-12-22)
 
 ### What's new

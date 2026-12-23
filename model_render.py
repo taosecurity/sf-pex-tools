@@ -56,7 +56,7 @@ name_key = ba2_extract.name_key
 say = ba2_extract.say
 log = ba2_extract.log
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 
 MAX_FILE = 64 * 1024 * 1024       # one .nif or .mesh
 MAX_TRIANGLES = 2_000_000         # one model

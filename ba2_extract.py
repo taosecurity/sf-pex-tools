@@ -33,7 +33,7 @@ import sys
 import tempfile
 import zlib
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 # The one sentence for a file whose format is newer than these tools; all three scripts add it.
 NEWER_VERSION = "Look for a newer version of sf-pex-tools at https://github.com/taosecurity/sf-pex-tools/releases."
 DEFAULT_MAX_MB = 1024

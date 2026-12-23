@@ -78,7 +78,7 @@ say = ba2_extract.say
 write_out = ba2_extract.write_out
 log = ba2_extract.log  # one log for both tools, so archive details reach it too
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 IDENT = "ident:"
 
 
