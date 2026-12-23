@@ -34,6 +34,8 @@ import tempfile
 import zlib
 
 VERSION = "0.5.1"
+# The one sentence for a file whose format is newer than these tools; all three scripts add it.
+NEWER_VERSION = "Look for a newer version of sf-pex-tools at https://github.com/taosecurity/sf-pex-tools/releases."
 DEFAULT_MAX_MB = 1024
 LOG = None  # a file object when --verbose or --log is on
 _MAX_SIZE = DEFAULT_MAX_MB * 1024 * 1024
@@ -218,7 +220,7 @@ class Archive:
         if magic != b"BTDX":
             raise BA2Error(f"{self.path}: not a BA2 archive (it starts with {magic!r}, not BTDX)")
         if version not in (1, 2, 3, 7, 8):
-            raise UnsupportedError(f"{self.path}: BA2 version {version} is not supported (1, 2, 3, 7 and 8 are)")
+            raise UnsupportedError(f"{self.path}: BA2 version {version} is not supported (1, 2, 3, 7 and 8 are). {NEWER_VERSION}")
         self.method = 0
         if version in (2, 3):
             self._need(8, "header")
@@ -227,7 +229,7 @@ class Archive:
         self.kind = kind.decode("ascii", "replace")
         record = {b"GNRL": 36, b"DX10": 24}.get(kind)
         if record is None:
-            raise UnsupportedError(f"{self.path}: archive type {self.kind!r} is not supported (GNRL and DX10 are)")
+            raise UnsupportedError(f"{self.path}: archive type {self.kind!r} is not supported (GNRL and DX10 are). {NEWER_VERSION}")
         if count * record > self.length or names_at > self.length:
             raise BA2Error(f"{self.path}: the header says {count} files, more than the file can hold (damaged)")
         log(f"{self.path}: version {version}, type {self.kind}, {count} files, "

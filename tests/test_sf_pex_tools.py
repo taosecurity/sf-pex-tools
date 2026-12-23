@@ -1925,6 +1925,62 @@ class ModelPictures(Temp):
         self.assertIn("material (none)", text)
 
 
+class NewerVersion(Temp):
+    """A file of a format newer than the tool gets one sentence about a newer version; an older one doesn't."""
+
+    SENTENCE = "Look for a newer version of sf-pex-tools at https://github.com/taosecurity/sf-pex-tools/releases."
+
+    def assertSays(self, message):
+        self.assertEqual(message.count(self.SENTENCE), 1, message)
+        self.assertNotIn("..", message)
+
+    def pex_message(self, header):
+        data = header + read(fixture_pex("summary", "PexDoor"))[len(header):]
+        with self.assertRaises(pc.PexError) as caught:
+            pc.read_pex_bytes(data, "made.pex")
+        return str(caught.exception)
+
+    def test_a_newer_archive_version_or_type(self):
+        whole = writer.gnrl([("a.txt", b"a")])
+        for name, data in (("v.ba2", writer.gnrl([("a.txt", b"a")], version=9)),
+                           ("t.ba2", whole.replace(b"GNRL", b"ABCD"))):
+            path = self.write(name, data)
+            for main, args in ((bx.main, ("list", path)), (pc.main, ("compare", path, path))):
+                with self.subTest(name=name, tool=main.__module__):
+                    code, _, err = run(main, *args)
+                    self.assertEqual(code, 2, err)
+                    self.assertSays(err)
+
+    def test_a_newer_script_version(self):
+        for major, minor in ((3, 13), (4, 0)):
+            with self.subTest(version=(major, minor)):
+                self.assertSays(self.pex_message(struct.pack("<IBB", 0xFA57C0DE, major, minor)))
+
+    def test_an_older_or_foreign_script_is_not_called_newer(self):
+        for header in (struct.pack("<IBB", 0xFA57C0DE, 3, 2), struct.pack("<IBB", 0xFA57C0DE, 2, 99),
+                       struct.pack("<I", 0xDEC057FA), b"abcd"):   # the second is a Skyrim script
+            with self.subTest(header=header):
+                self.assertNotIn("newer version", self.pex_message(header))
+
+    def test_a_newer_mesh_version(self):
+        with self.assertRaises(mr.ModelError) as caught:
+            mr.parse_mesh(nw.mesh(version=3), "made.mesh")
+        self.assertSays(str(caught.exception))
+
+    def nif_message(self, **header):
+        with self.assertRaises(mr.ModelError) as caught:
+            mr.read_model(nw.nif([nw.node([1]), nw.geometry()], **header), "made.nif", None)
+        return str(caught.exception)
+
+    def test_a_newer_model_version(self):
+        self.assertSays(self.nif_message(version=0x14020008))
+
+    def test_an_older_model_is_not_called_newer(self):
+        for header in ({"version": 0x14000005}, {"bs": 130}):     # another game's model
+            with self.subTest(header=header):
+                self.assertNotIn("newer version", self.nif_message(**header))
+
+
 class Release(unittest.TestCase):
     def test_the_build_refuses_a_script_with_another_version(self):
         br = load("build_release", os.path.join(ROOT, "build_release.py"))

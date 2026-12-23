@@ -128,7 +128,7 @@ def parse_mesh(data, label):
     r = _Reader(data, label)
     version = r.one("I")
     if version > 2:
-        raise ModelError(f"{label}: .mesh version {version} is not supported (0 to 2 are)")
+        raise ModelError(f"{label}: .mesh version {version} is not supported (0 to 2 are). {ba2_extract.NEWER_VERSION}")
     count = r.one("I")
     if count % 3:
         raise r.damaged("its index count is not a whole number of triangles")
@@ -169,7 +169,8 @@ class _Nif:
         r = _Reader(data, label, newline + 1)
         version, endian, _user, blocks, bs = r.unpack("IBIII")
         if version != 0x14020007 or endian != 1 or bs < 170:
-            raise ModelError(f"{label}: not a Starfield model (version {version:#010x}, stream {bs})")
+            newer = f". {ba2_extract.NEWER_VERSION}" if version > 0x14020007 else ""
+            raise ModelError(f"{label}: not a Starfield model (version {version:#010x}, stream {bs}){newer}")
         r.text("B")                                 # author
         r.one("I")
         r.text("B")                                 # export script
@@ -363,13 +364,12 @@ class GameFiles:
             named = path in self.places                 # with --data
             if named and not newer:
                 raise
-            advice = ("Look for a newer version of sf-pex-tools at https://github.com/taosecurity/sf-pex-tools/releases."
-                      if newer else "")
+            message = str(e) if newer else f"{e}."     # a newer format's message ends with NEWER_VERSION
             if not named:
-                advice += ((" If there is none, the file may be damaged. " if newer else "")
-                           + "If it belongs to the game or an official add-on, verify the game files in Steam or the "
-                           "Xbox app. If it is a mod's, move it out of the folder. Then run again.")
-            raise ModelError(f"{e}. {advice}")
+                message += ((" If there is none, the file may be damaged." if newer else "")
+                            + " If it belongs to the game or an official add-on, verify the game files in Steam or "
+                            "the Xbox app. If it is a mod's, move it out of the folder. Then run again.")
+            raise ModelError(message)
         kept = 0
         for e in archive.entries:
             if e["key"].startswith(("MESHES/", "GEOMETRIES/")) and e["key"] not in self._packed:

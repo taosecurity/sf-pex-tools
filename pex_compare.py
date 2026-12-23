@@ -256,7 +256,8 @@ def _read_into(data, name, out, objects):
         raise PexError(f"{name}: not a compiled Papyrus script (it doesn't start with the PEX signature)")
     major, minor, game = r.u8(), r.u8(), r.u16()
     if (major, minor) not in ((3, 9), (3, 12)):
-        raise PexError(f"{name}: PEX version {major}.{minor} isn't supported (3.9 Fallout 4, 3.12 Starfield)")
+        newer = f". {ba2_extract.NEWER_VERSION}" if (major, minor) > (3, 12) else ""
+        raise PexError(f"{name}: PEX version {major}.{minor} isn't supported (3.9 Fallout 4, 3.12 Starfield){newer}")
     starfield = (major, minor) >= (3, 12)
     r.u64()  # compile time: never compared
     out.append(f"pex {major}.{minor} game {game}")
